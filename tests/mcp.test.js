@@ -39,10 +39,10 @@ test('initialize handshake', async () => {
   assert.equal(result.serverInfo.name, 'open-human-design');
 });
 
-test('tools/list exposes the five compute tools without auth props', async () => {
+test('tools/list exposes the six compute tools without auth props', async () => {
   const { tools } = await rpc('tools/list');
   const names = tools.map(t => t.name).sort();
-  assert.deepEqual(names, ['analyze_team', 'compare_charts', 'compute_chart', 'get_descriptions', 'get_transits']);
+  assert.deepEqual(names, ['analyze_team', 'compare_charts', 'compute_chart', 'get_astrocartography', 'get_descriptions', 'get_transits']);
   for (const t of tools) {
     assert.ok(t.description.length > 40, `${t.name} needs a real description`);
     assert.ok(t.inputSchema.type === 'object');
@@ -80,11 +80,11 @@ async function rpcPersonal(method, params, db, scope = ALL_SCOPES) {
   return body.result;
 }
 
-test('personal props expose all eight tools', async () => {
+test('personal props expose all ten tools', async () => {
   const { tools } = await rpcPersonal('tools/list');
   const names = tools.map(t => t.name).sort();
   assert.deepEqual(names, ['analyze_team', 'compare_charts', 'compute_chart', 'delete_person',
-    'get_descriptions', 'get_transits', 'list_people', 'save_person']);
+    'get_astrocartography', 'get_descriptions', 'get_preferences', 'get_transits', 'list_people', 'save_person']);
 });
 
 test('saved-name birth input resolves through ai_access-gated lookup', async () => {

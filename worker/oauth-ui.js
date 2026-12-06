@@ -18,6 +18,7 @@
 
 import { getSession } from './auth.js';
 import { SCOPES } from './security.js';
+import { FREE_UNITS_LABEL } from './limits.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -151,7 +152,7 @@ function isLoopback(redirectUri) {
   }
 }
 
-function consentPage(clientName, email, qs, redirectUri, scopes) {
+export function consentPage(clientName, email, qs, redirectUri, scopes) {
   const host = redirectLabel(redirectUri);
   const local = isLoopback(redirectUri);
   const known = local || KNOWN_CLIENT_HOSTS.has(host);
@@ -163,7 +164,7 @@ function consentPage(clientName, email, qs, redirectUri, scopes) {
     <p>It will be able to:</p>
     <div class="scopes"><ul>
       ${scopes.map(s => `<li>${SCOPE_TEXT[s]}</li>`).join('')}
-      <li>Compute charts, comparisons, and transits</li>
+      <li>Compute charts in every lens, comparisons, transits and astrocartography: ${FREE_UNITS_LABEL} a month free</li>
     </ul></div>
     <form method="post" action="/authorize">
       <input type="hidden" name="qs" value="${esc(qs)}">
