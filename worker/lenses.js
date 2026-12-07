@@ -16,6 +16,9 @@ import {
   getLocationReport,
   getRashi,
   getNakshatra,
+  compareHumanDesign,
+  compareAstrology,
+  compareGeneKeys,
   GENE_KEY_DESCRIPTIONS
 } from 'natalengine';
 
@@ -320,5 +323,70 @@ export function geneKeysSummary(gk) {
       culture: sphere(gk.pearlSequence.culture),
       pearl: sphere(gk.pearlSequence.pearl)
     }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Two people
+// ---------------------------------------------------------------------------
+
+export const COMPARE_SYSTEMS = ['human_design', 'astrology', 'tropical', 'gene_keys'];
+
+/** Human Design connection (the original compare_charts payload). */
+export function hdConnection(chartA, chartB) {
+  const cmp = compareHumanDesign(chartA, chartB);
+  const cc = cmp.connectionChart;
+  const connList = (items) => items.map(c => ({ channel: `${c.channel} (${c.gates.join('-')})`, circuit: c.circuit, meaning: c.description }));
+  const ti = cmp.typeInteraction || {}, ad = cmp.authorityDynamic || {}, ph = cmp.profileHarmony || {};
+  const conditioning = (cmp.centerDynamics || [])
+    .filter(c => /Conditions/.test(c.dynamic))
+    .map(c => ({
+      center: c.centerName,
+      direction: c.dynamic === 'A Conditions B' ? 'personA conditions personB'
+        : c.dynamic === 'B Conditions A' ? 'personB conditions personA' : c.dynamic,
+      note: c.description
+    }));
+  return {
+    compositeType: cc.compositeType,
+    typeDynamic: ti.dynamic,
+    dynamic: { gifts: ti.gifts, challenge: ti.challenges, makeItWork: ti.tips },
+    decisionMaking: { authorities: `${ad.authorityA} + ${ad.authorityB}`, timing: ad.timing, note: ad.description },
+    profiles: { combo: `${ph.profileA} ${ph.nameA} + ${ph.profileB} ${ph.nameB}`, harmony: ph.harmony, note: ph.description },
+    electromagnetic: connList(cc.connections.electromagnetic),
+    companionship: connList(cc.connections.companionship),
+    compromise: connList(cc.connections.compromise),
+    dominance: connList(cc.connections.dominance),
+    centerConditioning: conditioning,
+    createTogether: cmp.bridging ? { note: cmp.bridging.description, channels: (cmp.bridging.bridgedChannels || []).map(x => `${x.channel} (${x.theme})`) } : undefined,
+    summary: cmp.summary
+  };
+}
+
+/** Tropical synastry: the tightest cross-aspects, element harmony, key links. */
+export function astroConnection(chartA, chartB) {
+  const c = compareAstrology(chartA, chartB);
+  const asp = (x) => x && `A ${x.personA} ${x.aspect} B ${x.personB} (${x.orb}°)${x.meaning ? ` — ${x.meaning}` : ''}`;
+  return {
+    score: `${c.overallScore}/100 (${c.scoreLabel})`,
+    summary: c.summary,
+    elementHarmony: c.elementHarmony?.description,
+    keyConnections: Object.fromEntries(Object.entries(c.keyConnections || {}).filter(([, v]) => v).map(([k, v]) => [k, asp(v)])),
+    tightestAspects: (c.synastryAspects || []).slice().sort((x, y) => x.orb - y.orb).slice(0, 10).map(asp),
+    aspectBalance: c.aspectSummary ? `${c.aspectSummary.harmonious} harmonious / ${c.aspectSummary.challenging} challenging` : undefined
+  };
+}
+
+/** Gene Keys connection. Key spectra come from our own descriptions: the
+ *  engine's compare repeats the wrong key's Shadow/Gift/Siddhi (1.6.1). */
+export function gkConnection(gkA, gkB) {
+  const c = compareGeneKeys(gkA, gkB);
+  const spectrum = (k) => GENE_KEY_DESCRIPTIONS[k] ? `${GENE_KEY_DESCRIPTIONS[k].shadow} → ${GENE_KEY_DESCRIPTIONS[k].gift} → ${GENE_KEY_DESCRIPTIONS[k].siddhi}` : undefined;
+  return {
+    summary: c.summary,
+    sharedKeys: (c.sharedKeys || []).map(k => ({ key: k.key, spectrum: spectrum(k.key), spheresA: k.spheresA, spheresB: k.spheresB })),
+    programmingPartners: (c.complementaryPairs || []).map(p => ({ keyA: p.keyA, keyB: p.keyB, spectrumA: spectrum(p.keyA), spectrumB: spectrum(p.keyB) })),
+    activation: c.activationAlignment?.description,
+    venus: c.venusAlignment?.description,
+    pearl: c.pearlAlignment?.description
   };
 }
