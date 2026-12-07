@@ -7,7 +7,8 @@
  *
  * Fails on any console error, uncaught page error, sideways overflow, an
  * item that doesn't open the detail panel, or an injected name that runs.
- * Saves screenshots to walkthrough/multi-lens/ (SHOTS=0 to skip).
+ * Saves screenshots to $TMPDIR/ohd-multi-lens/ (SHOT_DIR to change, SHOTS=0 to
+ * skip); pick the few the walkthrough needs from there, so the repo stays lean.
  *
  *   npm run build && npx vite preview --port 4173   # in one terminal
  *   node tests/multi-lens-e2e.mjs                   # in another (E2E_URL to point elsewhere)
@@ -17,12 +18,13 @@
 
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
 const BASE = (process.env.E2E_URL || 'http://localhost:4173').replace(/\/$/, '');
 const CHROME = process.env.CHROME_PATH || '/usr/bin/chromium';
-// PLAIN=1: ordinary name and place, shots to walkthrough/multi-lens/plain (for the walkthrough).
+// PLAIN=1: ordinary name and place (for walkthrough screenshots).
 const PLAIN = process.env.PLAIN === '1';
-const SHOT_DIR = PLAIN ? 'walkthrough/multi-lens/plain' : 'walkthrough/multi-lens';
+const SHOT_DIR = process.env.SHOT_DIR || `${tmpdir()}/ohd-multi-lens${PLAIN ? '/plain' : ''}`;
 const SHOTS = process.env.SHOTS !== '0';
 const CITY = process.env.CITY || 'Lisbon';
 

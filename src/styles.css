@@ -1874,7 +1874,7 @@ body {
    out of sight (it hid "Team" and half of "Connection" on phones).
    ============================================= */
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .header-inner {
     height: auto;
     flex-wrap: wrap;
@@ -1907,6 +1907,13 @@ body {
   .people-switcher { max-width: 150px; font-size: 12px; }
 
   .sync-popover { right: 8px; left: 8px; width: auto; }
+}
+
+/* Tablet header: six nav items (with Ask) and the people switcher share one row. */
+@media (min-width: 721px) and (max-width: 900px) {
+  .header-inner { padding: 0 16px; }
+  .nav-link { padding: 6px 8px; }
+  .people-switcher { max-width: 130px; }
 }
 
 /* Panel tabs: wrap into two rows of three on phones instead of hiding

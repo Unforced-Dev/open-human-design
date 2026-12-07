@@ -194,7 +194,7 @@ const ask = (content = 'What stands out?') => ({ birth: BIRTH, lenses: ['human_d
   const u0 = units();
   const noSystems = await mcp(token, 'compute_chart', { birth: { birthDate: '1990-06-15', birthTime: '14:30', utcOffset: -6, lat: 40, lon: -105.3 } });
   check('compute_chart without systems uses the saved self lenses', !noSystems.isError && JSON.stringify(noSystems.data?.lenses) === JSON.stringify({ used: ['sidereal', 'gene_keys'], from: 'saved preferences' }), noSystems.data?.lenses);
-  check('house-system preference reaches the tropical lens', /placidus/.test((await mcp(token, 'compute_chart', { birth: { birthDate: '1990-06-15', birthTime: '14:30', utcOffset: -6 }, systems: ['tropical'] })).data?.tropical?.houses?.system || ''));
+  check('house-system preference reaches the tropical lens', (await mcp(token, 'compute_chart', { birth: { birthDate: '1990-06-15', birthTime: '14:30', utcOffset: -6, lat: 40, lon: -105.3 }, systems: ['tropical'] })).data?.tropical?.houses?.system === 'placidus');
   const gp = await mcp(token, 'get_preferences', {});
   check('get_preferences returns them', gp.data?.preferences?.defaultLens === 'woven', gp.data);
   const u1 = units();
