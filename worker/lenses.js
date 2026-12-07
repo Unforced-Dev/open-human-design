@@ -57,13 +57,12 @@ export function normalizeSystems(systems) {
 export const DATE_HELP = 'Use YYYY-MM-DD, a real calendar date (e.g. 1990-06-15).';
 export const TIME_HELP = 'Use 24-hour HH:MM (e.g. 14:30 for 2:30 pm), or leave the time out if it is unknown.';
 
-/** A real calendar date in YYYY-MM-DD within the engine's useful range. */
+/** A real calendar date in YYYY-MM-DD (same rule as /api/sync, so every
+ *  saved person stays usable by name). */
 export function isValidDate(s) {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
-  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) return false;
-  const year = Number(s.slice(0, 4));
-  return year >= 1800 && year <= 2200;
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
 /** 24-hour H:MM / HH:MM. */
@@ -143,10 +142,14 @@ function dashaWindow(dasha, now = new Date()) {
   const idx = list.findIndex(d => new Date(d.startDate).getTime() <= t && t < new Date(d.endDate).getTime());
   const day = (x) => new Date(x).toISOString().slice(0, 10);
   const fmt = (d) => d && { lord: d.lord, from: day(d.startDate), to: day(d.endDate) };
+  // Not inside any period: either before the first (a future birth) or
+  // after the 120-year cycle has run out (an old birth).
+  const beforeAll = list.length && t < new Date(list[0].startDate).getTime();
+  const upcoming = idx >= 0 ? list.slice(idx + 1, idx + 4) : beforeAll ? list.slice(0, 3) : [];
   return {
     birthLord: dasha?.birthLord,
     current: idx >= 0 ? fmt(list[idx]) : null,
-    upcoming: (idx >= 0 ? list.slice(idx + 1, idx + 4) : list.slice(0, 3)).map(fmt)
+    upcoming: upcoming.map(fmt)
   };
 }
 
@@ -206,7 +209,7 @@ export function acgLines(acg) {
 }
 
 /** Lines within `orb` degrees of a place, plus parans within ~5°. */
-export function acgLocation(acg, { lat, lon, name }, orb = 2) {
+export function acgLocation(acg, { lat, lon, name }, orb = 2, timeUnknown = false) {
   const active = getLinesAtLocation(acg, lat, lon, orb)
     .sort((a, b) => a.distance - b.distance)
     .map(l => ({ line: `${l.planetName} ${l.angle}`, distanceDeg: r1(l.distance), meaning: l.interpretation }));
@@ -219,17 +222,20 @@ export function acgLocation(acg, { lat, lon, name }, orb = 2) {
     nearbyParans: engine.nearbyParans.slice(0, 8).map(p => `${p.planets}`),
     summary: active.length
       ? `${planets.join(', ')} ${planets.length === 1 ? 'line runs' : 'lines run'} within ${orb}° of here: ${active.map(l => l.line).join(', ')}.`
-      : `No planetary line runs within ${orb}° of here.`
+      : `No planetary line runs within ${orb}° of here.`,
+    ...(timeUnknown ? { caution: TIME_UNKNOWN_ACG } : {})
   };
 }
+
+const TIME_UNKNOWN_ACG = 'Birth time unknown: every line shifts about 15° of longitude per hour of error, so treat this as rough.';
 
 export function acgSummary(acg, { location, orb = 2, timeUnknown = false } = {}) {
   return {
     method: 'Lines where each planet sat on an angle (MC, IC, ASC, DSC) at the birth moment.',
     ...acgLines(acg),
     parans: acg.parans.length,
-    ...(location ? { location: acgLocation(acg, location, orb) } : {}),
-    ...(timeUnknown ? { caution: 'Birth time unknown: every line shifts about 15° of longitude per hour of error.' } : {})
+    ...(location ? { location: acgLocation(acg, location, orb, timeUnknown) } : {}),
+    ...(timeUnknown ? { caution: TIME_UNKNOWN_ACG } : {})
   };
 }
 
@@ -268,7 +274,7 @@ export function wovenMap(hd, astro, vedic) {
     out[p] = row;
   }
   return {
-    note: 'One birth moment, four lenses: each row is the same planet. Design-side (pre-natal) activations are in humanDesign.activations.design.',
+    note: 'One birth moment, four lenses: each row is the same planet (Human Design here is the Personality, conscious side). Design-side (pre-natal) activations come with the human_design lens.',
     ayanamsa: vedic?.ayanamsa?.formatted,
     planets: out
   };

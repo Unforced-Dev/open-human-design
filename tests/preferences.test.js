@@ -90,3 +90,16 @@ test('selfLensesFrom: self context, else default lens, else Human Design', () =>
   assert.deepEqual(selfLensesFrom({ defaultLens: 'tropical', contextLenses: { self: [] } }), ['tropical']);
   assert.deepEqual(selfLensesFrom(null), ['human_design']);
 });
+
+test('PUT merges by field: a house-system toggle keeps the saved lenses', async () => {
+  const db = createD1();
+  db.addUser('u1');
+  const env = { DB: db };
+  await handlePreferences(env, session('u1'), put({ defaultLens: 'woven', contextLenses: { self: ['woven', 'sidereal'] } }));
+  const r = await (await handlePreferences(env, session('u1'), put({ houseSystem: 'placidus' }))).json();
+  assert.deepEqual([r.preferences.defaultLens, r.preferences.houseSystem, r.preferences.contextLenses], ['woven', 'placidus', { self: ['woven', 'sidereal'] }]);
+  // A field that is sent replaces the saved one whole.
+  const cleared = await (await handlePreferences(env, session('u1'), put({ contextLenses: {} }))).json();
+  assert.deepEqual(cleared.preferences.contextLenses, {});
+  assert.equal(cleared.preferences.defaultLens, 'woven');
+});

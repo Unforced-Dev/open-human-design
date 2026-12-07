@@ -351,7 +351,10 @@ if(typeof o.panelNote==='string')return{note:o.panelNote};
 if(typeof o.svgUrl==='string')return{url:o.svgUrl,alt:o.alt};
 for(var k in o){var r=pick(o[k],d+1);if(r)return r;}return null;}
 function render(f){if(done||!f)return;done=true;
-if(f.note){var p=document.getElementById('ph');if(p)p.textContent=f.note;document.documentElement.style.minHeight='0';}
+if(f.note){var p=document.getElementById('ph');if(p)p.textContent=f.note;
+document.documentElement.style.minHeight='0';document.body.style.minHeight='0';document.documentElement.style.height='auto';
+var nh=Math.ceil(w.getBoundingClientRect().height)||80;
+try{parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/size-changed',params:{width:Math.ceil(window.innerWidth)||0,height:nh}},'*');}catch(_){}}
 else if(f.svg){w.innerHTML=f.svg;
 var s=w.querySelector('svg');
 if(s){var vb=(s.getAttribute('viewBox')||'').split(' ').filter(function(x){return x;});
@@ -499,7 +502,7 @@ const TOOLS = [
         else out[camel(key)] = parts[lens];
       }
       if (loc && !wanted.some(w => w.lens === 'astrocartography')) {
-        out.location = acgLocation(calculateAstroCartography(b.birthDate, b.birthHour, b.utcOffset), loc, 2);
+        out.location = acgLocation(calculateAstroCartography(b.birthDate, b.birthHour, b.utcOffset), loc, 2, b.timeUnknown);
       }
       const base = json(out);
       const links = chartLinks(b);
@@ -568,7 +571,7 @@ const TOOLS = [
       return json({
         ...birthMeta(b),
         astrocartography: acgSummary(acg, { timeUnknown: b.timeUnknown }),
-        ...(places.length ? { locations: places.map(p => acgLocation(acg, p, orb)) } : {})
+        ...(places.length ? { locations: places.map(p => acgLocation(acg, p, orb, b.timeUnknown)) } : {})
       });
     }
   },
@@ -968,7 +971,10 @@ function buildServer(ctx) {
     try {
       const month = personal && METERED.has(tool.name) ? await checkAllowance(ctx) : null;
       const result = await tool.handler(request.params.arguments || {}, ctx);
-      if (month && !result?.isError) await recordUnit(ctx, month);
+      if (month && !result?.isError) {
+        // The chart is computed; a failed usage write must not turn it into an error.
+        try { await recordUnit(ctx, month); } catch (e) { console.warn(`[mcp] usage not recorded: ${e.message}`); }
+      }
       return result;
     } catch (err) {
       return errText(err.message || String(err));

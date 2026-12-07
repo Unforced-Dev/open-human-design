@@ -272,3 +272,21 @@ test('burst limit: the 7th question in a minute from one client is a 429 before 
   const other = await handleGuide(guideReq({ birth: BIRTH, messages: ASK }, { 'cf-connecting-ip': '198.51.100.9' }), { ...LIVE, DB: db }, { fetch: gw.fetch, getSession: noSession });
   assert.equal(other.status, 200);
 });
+
+test('burst limit keys on the IP when signed out: rotating the user agent does not reset it', async () => {
+  const db = createD1();
+  const gw = gateway();
+  const statuses = [];
+  for (let i = 0; i < GUIDE_BURST.max + 1; i++) {
+    const r = await handleGuide(guideReq({ birth: BIRTH, messages: ASK }, { 'user-agent': `bot-${i}` }), { ...LIVE, DB: db }, { fetch: gw.fetch, getSession: noSession });
+    statuses.push(r.status);
+  }
+  assert.equal(statuses.at(-1), 429);
+  assert.equal(new Set(gw.calls.map(c => c.body.client)).size, GUIDE_BURST.max, 'the gateway still gets the contract\'s ip+ua client id');
+});
+
+test('the 32 KB body cap counts bytes, not characters', async () => {
+  const body = JSON.stringify({ birth: BIRTH, messages: ASK, pad: '界'.repeat(12000) }); // ~36 KB in UTF-8, 12k chars
+  const r = await handleGuide(new Request('https://openhumandesign.com/api/guide', { method: 'POST', headers: { 'content-type': 'application/json' }, body }), { ...LIVE }, { fetch: gateway().fetch, getSession: noSession });
+  assert.equal(r.status, 413);
+});

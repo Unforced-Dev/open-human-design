@@ -519,7 +519,7 @@ test('compute_chart without systems uses the saved self lenses; explicit systems
   assert.match(tropical.tropical.houses, /placidus/, 'house-system preference is carried');
 
   // No self context → the default lens.
-  await savePrefs(db, 'user-1', { defaultLens: 'astrocartography' });
+  await savePrefs(db, 'user-1', { defaultLens: 'astrocartography', contextLenses: {} });
   assert.deepEqual((await lensesOf({ birth: SAM })).lenses.used, ['astrocartography']);
 
   // Public connector: no preferences, Human Design.
@@ -543,4 +543,20 @@ test('get_preferences returns the saved lenses; needs charts:read', async () => 
   // Without charts:read, compute_chart ignores saved preferences too.
   const r = await rpcPersonal('tools/call', { name: 'compute_chart', arguments: { birth: SAM } }, db, []);
   assert.deepEqual(JSON.parse(r.content[0].text).lenses.used, ['human_design']);
+});
+
+test('saved people outside any year range still work by name; ended dasha cycles list nothing as upcoming', async () => {
+  const db = stubDb([{ id: 'p1', name: 'Bach', birth_date: '1685-03-31', birth_time: '12:00', time_unknown: 1, loc_lat: 50.97, loc_lon: 10.32, loc_timezone: 1, ai_access: 1, deleted_at: null }]);
+  const r = await rpcPersonal('tools/call', { name: 'compute_chart', arguments: { birth: 'Bach', systems: ['human_design', 'sidereal'] } }, db);
+  assert.ok(!r.isError, r.content[0].text.slice(0, 200));
+  const out = JSON.parse(r.content[0].text);
+  assert.equal(out.sidereal.vimshottariDasha.current, null);
+  assert.deepEqual(out.sidereal.vimshottariDasha.upcoming, [], 'periods from the 1700s are not "upcoming"');
+});
+
+test('place reports carry the unknown-birth-time caution', async () => {
+  const out = await callTool('get_astrocartography', { birth: { birthDate: '1990-06-15', utcOffset: -6 }, locations: [{ lat: 38.7, lon: -9.1 }] });
+  assert.match(out.locations[0].caution, /Birth time unknown/);
+  const cc = await callTool('compute_chart', { birth: { birthDate: '1990-06-15', utcOffset: -6 }, location: { lat: 38.7, lon: -9.1 } });
+  assert.match(cc.location.caution, /Birth time unknown/);
 });

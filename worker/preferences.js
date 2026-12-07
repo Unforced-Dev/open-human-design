@@ -12,7 +12,9 @@
  *     updatedAt:     ISO string (set by the server)
  *   }
  *
- * Unknown fields are dropped, not stored. The MCP connector reads the same
+ * PUT merges by field: a field left out keeps its saved value (so a house-
+ * system toggle can't wipe the context lenses); a field sent replaces the
+ * saved one whole. Unknown fields are dropped, not stored. The MCP connector reads the same
  * row (compute_chart without systems → contextLenses.self, see
  * selfLensesFrom) and exposes it through get_preferences.
  */
@@ -90,7 +92,11 @@ export async function handlePreferences(env, session, request) {
   const doc = body && typeof body === 'object' && !Array.isArray(body) && body.preferences && typeof body.preferences === 'object'
     ? body.preferences
     : body;
-  const v = validatePreferences(doc);
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return Response.json({ ok: false, error: 'preferences must be a JSON object' }, { status: 400 });
+  const saved = await readPreferences(env.DB, userId);
+  const merged = { ...(saved || {}) };
+  for (const k of ['defaultLens', 'houseSystem', 'contextLenses']) if (k in doc) merged[k] = doc[k];
+  const v = validatePreferences(merged);
   if (!v.ok) return Response.json({ ok: false, error: v.error }, { status: 400 });
 
   const now = new Date().toISOString();

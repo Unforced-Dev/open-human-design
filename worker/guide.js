@@ -336,6 +336,14 @@ export function buildGuideChartContext({ birth, compareBirth = null, lenses, hou
   const wanted = order.filter(l => lenses.includes(l));
   const { hd, parts } = computeLenses(birth, wanted.filter(l => l !== 'human_design'), { houseSystem, location, now });
 
+  // Computed once, reused by every trim attempt below.
+  const placeLine = location && !wanted.includes('astrocartography')
+    ? locationLine(computeLenses(birth, ['astrocartography'], { location, now }).parts.astrocartography.location)
+    : null;
+  const connection = compareBirth
+    ? compareSection(birth, compareBirth, hd, calculateHumanDesign(compareBirth.birthDate, compareBirth.birthHour, compareBirth.utcOffset), wanted)
+    : null;
+
   const build = (compactAcg, dropWoven) => {
     const sections = [personLine(birth, 'Person')];
     for (const l of wanted) {
@@ -346,14 +354,8 @@ export function buildGuideChartContext({ birth, compareBirth = null, lenses, hou
       else if (l === 'astrocartography') sections.push(acgSection(parts.astrocartography, compactAcg));
       else if (l === 'woven' && !dropWoven) sections.push(wovenSection(parts.woven));
     }
-    if (location && !wanted.includes('astrocartography')) {
-      const { parts: p } = computeLenses(birth, ['astrocartography'], { location, now });
-      sections.push(locationLine(p.astrocartography.location));
-    }
-    if (compareBirth) {
-      const hdB = calculateHumanDesign(compareBirth.birthDate, compareBirth.birthHour, compareBirth.utcOffset);
-      sections.push(compareSection(birth, compareBirth, hd, hdB, wanted));
-    }
+    if (placeLine) sections.push(placeLine);
+    if (connection) sections.push(connection);
     return sections.join('\n\n');
   };
 
@@ -410,6 +412,10 @@ export async function clientIdFor(session, request) {
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   const ua = request.headers.get('user-agent') || '';
   return `anon:${(await sha256Hex(`${ip}\n${ua}`)).slice(0, 32)}`;
+}
+
+async function ipKey(request) {
+  return (await sha256Hex(request.headers.get('cf-connecting-ip') || 'unknown')).slice(0, 32);
 }
 
 /** 'supporter' (paid plan) | 'beta' (any signed-in account) | 'anon'. */
@@ -473,7 +479,7 @@ export async function handleGuide(request, env, deps = {}) {
     return reply({ ok: false, error: 'too_large', message: 'Request too large.' }, 413);
   }
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) return reply({ ok: false, error: 'too_large', message: 'Request too large.' }, 413);
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return reply({ ok: false, error: 'too_large', message: 'Request too large.' }, 413);
   let body;
   try { body = JSON.parse(text); } catch { body = null; }
   const v = validateGuideRequest(body);
@@ -490,7 +496,9 @@ export async function handleGuide(request, env, deps = {}) {
   const tier = await tierFor(env, session);
   const client = await clientIdFor(session, request);
 
-  const wait = await burstWait(env, client);
+  // The brake keys on the account, or on the IP alone when signed out: the
+  // gateway's anon id also hashes the user agent, which a script can rotate.
+  const wait = await burstWait(env, session?.user?.id ? `user:${session.user.id}` : `ip:${await ipKey(request)}`);
   if (wait) {
     return reply({ ok: false, error: 'rate_limited', message: 'A lot of questions at once. Take a breath and ask again in a moment.', retry_after_s: wait }, 429, { 'retry-after': String(wait) });
   }

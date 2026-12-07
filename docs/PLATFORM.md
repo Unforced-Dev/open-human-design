@@ -325,7 +325,7 @@ POST ${AI_GATEWAY_URL}/v1/chat     Authorization: Bearer ${AI_GATEWAY_KEY}   (no
 ```
 
 Tier: signed in with `entitlements.plan = 'supporter'` → supporter; any other account → beta;
-no session → anon. A per-client burst brake (6 a minute, `rateLimit` table) sits in front of
+no session → anon. A burst brake (6 a minute per account, or per IP when signed out; `rateLimit` table) sits in front of
 the gateway's own budgets. `GET /api/guide-context.txt` is the grounding reference the
 gateway uses as the openhd system prompt (cross-system translation, honesty rules).
 
@@ -334,6 +334,7 @@ Without `AI_GATEWAY_URL` + `AI_GATEWAY_KEY` and not in mock mode, the endpoint r
 `503 not_configured` — production never serves mock text by accident.
 
 Lens preferences: `GET/PUT /api/preferences` (session) store `{ defaultLens, houseSystem,
-contextLenses, updatedAt }` in `user_preferences` (migration 0005, 4 KB cap). The MCP
+contextLenses, updatedAt }` in `user_preferences` (migration 0005, 4 KB cap; PUT merges by
+field, a field sent replaces that field whole). The MCP
 connector reads them: `compute_chart` without `systems` uses `contextLenses.self`, then
 `defaultLens`, then Human Design; `get_preferences` returns them.
