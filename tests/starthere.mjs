@@ -133,12 +133,12 @@ const newPage = async (viewport = { width: 390, height: 844 }) => {
   await page.goto(BASE);
   await enterManual(page, { name: 'Ada', date: '1990-06-15', time: '14:30', tz: -6 });
 
-  await check('Start here sits right under the type banner with three steps', async () => {
+  await check('Start here sits right under the type banner and lens bar, with three steps', async () => {
     const order = await page.evaluate(() => {
       const banner = document.getElementById('type-banner');
-      return banner.nextElementSibling?.id;
+      return [banner.nextElementSibling?.id, banner.nextElementSibling?.nextElementSibling?.id].join(' > ');
     });
-    expect(order === 'start-here', `element after the banner is ${order}`);
+    expect(order === 'lens-bar > start-here', `elements after the banner are ${order}`);
     expect(await page.isVisible('#start-here'), 'card hidden');
     const steps = await page.$$eval('#start-here .start-step', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     expect(steps.length === 3, `${steps.length} steps`);
