@@ -224,3 +224,29 @@ test('no birth time: an angle aspect or the Rising point does not open at all', 
   assert.equal(renderDetail('lens', 'aspect', `${angleAspect.planet1}~${angleAspect.planet2}~${angleAspect.aspect}`, ctx), null);
   for (const k of ['ascendant', 'rising', 'midheaven']) assert.equal(renderDetail('lens', 'tplanet', k, ctx), null, k);
 });
+
+test('astrology transits: every aspect and planet opens a detail; no time → no houses or angles', async () => {
+  const { astroTransits, transitAspectId } = await import('../src/lib/lenses.js');
+  const { renderDetail } = await import('../src/lib/details.js');
+  await import('../src/lib/lens-details.js');
+  const when = Date.parse('2026-12-06T18:00:00Z');
+  const data = lensData(computeChart(PEOPLE[0]));
+  const t = astroTransits(data, 'placidus', when);
+  assert.equal(t.utc, '2026-12-06T18:00:00.000Z');
+  assert.ok(t.aspects.length > 3);
+  assert.ok(t.aspects.every((a, i) => i === 0 || t.aspects[i - 1].orb <= a.orb), 'tightest first');
+  assert.ok(t.positions.every(p => p.house >= 1 && p.house <= 12));
+  const ctx = { data, chart: data.current.chart, geneKeys: data.current.geneKeys, houseSystem: 'placidus', transits: t };
+  for (const a of t.aspects) {
+    const r = renderDetail('lens', 'ttaspect', transitAspectId(a), ctx);
+    assert.ok(r && r.body.includes(a.applying ? 'Applying' : 'Separating'), transitAspectId(a));
+    if (a.transitHouse) assert.ok(r.body.includes('house'), 'the house it crosses is named');
+  }
+  for (const p of t.positions) assert.ok(renderDetail('lens', 'tsky', p.key, ctx), p.key);
+  assert.equal(renderDetail('lens', 'ttaspect', 'sun~nobody~trine', ctx), null);
+
+  const noTime = lensData(computeChart({ ...PEOPLE[0], birthTime: '', timeUnknown: true }));
+  const n = astroTransits(noTime, 'placidus', when);
+  assert.ok(n.positions.every(p => p.house === null));
+  assert.ok(n.aspects.every(a => a.transitHouse === null && !['ascendant', 'midheaven'].includes(a.natalPlanet)));
+});

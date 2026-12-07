@@ -10,7 +10,7 @@
  */
 
 import {
-  calculateAstrology, calculateVedic, calculateAstroCartography,
+  calculateAstrology, calculateAstrologyTransits, calculateVedic, calculateAstroCartography,
   getZodiacSign, getRashi, getNakshatra, GENE_KEY_DESCRIPTIONS
 } from 'natalengine';
 import { PLANET_GLYPHS, PLANET_NAMES } from './glossary.js';
@@ -154,6 +154,35 @@ export function houseOf(lon, cusps) {
     if (norm(x - a) < span) return i + 1;
   }
   return 1;
+}
+
+// ---------------------------------------------------------------------------
+// Astrology transits
+// ---------------------------------------------------------------------------
+
+const ANGLE_POINTS = ['ascendant', 'midheaven'];
+export const transitAspectId = (a) => `${a.transitPlanet}~${a.natalPlanet}~${a.aspect}`;
+
+/**
+ * The sky at `when` (Date or ms) against the natal tropical chart, from
+ * natalengine's calculateAstrologyTransits: each transiting planet (sign,
+ * retrograde, the natal house it crosses) and every transit-to-natal aspect,
+ * tightest first. Without an exact time and place the natal angles and
+ * houses are unknown, so aspects to them and house numbers are left out.
+ */
+export function astroTransits(data, houseSystem, when) {
+  const t = calculateAstrologyTransits(data.astrology(houseSystem), new Date(when));
+  const angles = data.anglesKnown;
+  return {
+    utc: t.transitUtc,
+    positions: Object.entries(t.positions).map(([key, p]) => ({
+      key, longitude: norm(p.longitude), sign: SIGNS[signIndex(p.longitude)], degree: degreeInSign(p.longitude),
+      retrograde: !!p.retrograde, house: angles ? p.transitHouse ?? null : null
+    })),
+    aspects: t.aspects
+      .filter(a => angles || !ANGLE_POINTS.includes(a.natalPlanet))
+      .map(a => ({ ...a, transitHouse: angles ? a.transitHouse ?? null : null }))
+  };
 }
 
 // ---------------------------------------------------------------------------

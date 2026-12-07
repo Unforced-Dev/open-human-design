@@ -135,6 +135,10 @@
       <div class="view-container-wide">
         <h2 class="view-title">Transits</h2>
         <p class="view-subtitle">How the current planetary weather interacts with your chart</p>
+        <div class="seg transit-lens" role="group" aria-label="Transit lens">
+          <button type="button" data-transit-lens="human_design" class="active" aria-pressed="true">Human Design</button>
+          <button type="button" data-transit-lens="tropical" aria-pressed="false">Astrology</button>
+        </div>
         <div class="transit-date-picker">
           <label>Date<input type="date" id="transit-date"></label>
           <label>Time<input type="time" id="transit-time"></label>
@@ -156,6 +160,7 @@
           </div>
           <div id="transit-content" class="transit-content"></div>
         </div>
+        <div id="transit-astro" class="transit-astro" data-detail-scope="astro-transit" hidden></div>
 
       </div>
     </section>

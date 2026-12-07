@@ -25,7 +25,7 @@ import { addRenderers, dl, section, para, gateLink } from './details.js';
 import { PLANET_TEXT } from './glossary.js';
 import {
   planetName, glyph, grahaName, grahaGlyph, tropicalPoint, degreeInSign, signIndex,
-  SIGNS, SIGN_GLYPHS, housesFor, houseOf, currentDasha
+  SIGNS, SIGN_GLYPHS, housesFor, houseOf, currentDasha, transitAspectId
 } from './lenses.js';
 
 /** Points that need an exact birth time and place. The engine names them ascendant and
@@ -77,6 +77,24 @@ const ASPECT_PLAIN = {
   square: 'The two press on each other — friction that builds strength.',
   sextile: 'The two cooperate when you put in a little effort.'
 };
+
+/** What each house speaks to (original phrasing). */
+export const HOUSE_TEXT = {
+  1: 'self, body and how you begin things',
+  2: 'money, possessions and what you value',
+  3: 'learning, siblings, neighbours and everyday talk',
+  4: 'home, family and roots',
+  5: 'play, romance, creativity and children',
+  6: 'daily work, routines and health',
+  7: 'partners and one-to-one relationships',
+  8: 'shared resources, intimacy and deep change',
+  9: 'travel, study, belief and meaning',
+  10: 'vocation, reputation and public direction',
+  11: 'friends, groups and hopes',
+  12: 'rest, retreat and what is hidden'
+};
+const ordinal = (n) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+const houseLine = (h) => para(`The ${ordinal(h)} house: ${HOUSE_TEXT[h]}.`);
 
 // ---------------------------------------------------------------------------
 // Woven
@@ -185,6 +203,7 @@ function tropicalPlanetDetail(rawKey, ctx) {
     body: `
       <div class="dp-keynote">${esc(SIGN_GLYPHS[i])}︎ ${esc(SIGNS[i])} ${esc(degreeInSign(p.longitude))}${house ? ` · house ${house}` : ''}</div>
       ${para(p.meaning || TROPICAL_EXTRA[key])}
+      ${house ? houseLine(house) : ''}
       ${p.sign ? para(`${p.sign.name}: ${p.sign.traits}. In shadow: ${p.sign.shadow}.`) : ''}
       ${p.sign ? section('The sign', `${row('Element', esc(p.sign.element))}${row('Mode', esc(p.sign.modality))}${row('Ruled by', esc(p.sign.ruler))}`) : ''}
       ${aspects.length ? section('Aspects', aspects.map(a => {
@@ -398,7 +417,69 @@ function gkAlignDetail(id, ctx) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Astrology transits (ctx.transits from lenses.js#astroTransits)
+// ---------------------------------------------------------------------------
+
+/** What a transiting planet colours, and roughly for how long (original phrasing). */
+const TRANSIT_TEXT = {
+  sun: 'Where your attention and vitality go, for about a month.',
+  moon: 'The mood of the next day or two.',
+  mercury: 'What you think and talk about: plans, messages, small decisions.',
+  venus: 'What you enjoy and value, and how you relate, for a few weeks.',
+  mars: 'Where your drive and friction go, for a few weeks.',
+  jupiter: 'Where things open up and grow, over about a year.',
+  saturn: 'What asks for structure and patience, over two or three years.',
+  uranus: 'Where change and surprise arrive, slowly, over years.',
+  neptune: 'Where things soften, blur or inspire, over many years.',
+  pluto: 'Where deep change works on you, over many years.',
+  northNode: 'The shared direction of growth, for about eighteen months.',
+  southNode: 'What the moment asks everyone to loosen their grip on.'
+};
+
+const motion = (a) => a.applying
+  ? 'Applying: the angle is still closing, so this is building.'
+  : 'Separating: the exact moment has passed, so this is easing.';
+
+function transitAspectDetail(id, ctx) {
+  const a = ctx.transits?.aspects.find(x => transitAspectId(x) === id);
+  if (!a) return null;
+  const pos = ctx.transits.positions.find(p => p.key === a.transitPlanet);
+  return {
+    label: 'Transit',
+    title: `${esc(glyph(a.transitPlanet))} ${esc(planetName(a.transitPlanet))} ${esc(a.symbol)} natal ${esc(glyph(a.natalPlanet))} ${esc(planetName(a.natalPlanet))}`,
+    body: `
+      <div class="dp-keynote">${esc(cap(a.aspect))} · orb ${esc(a.orb.toFixed(2))}° · ${a.applying ? 'applying' : 'separating'}${a.transitHouse ? ` · through your ${ordinal(a.transitHouse)} house` : ''}</div>
+      ${para(ASPECT_PLAIN[a.aspect])}
+      ${para(motion(a))}
+      ${a.transitHouse ? houseLine(a.transitHouse) : ''}
+      ${section('The two', `<div class="dp-chips">
+        ${pos ? dl('tsky', pos.key, `Now: ${esc(glyph(pos.key))} ${esc(planetName(pos.key))} in ${esc(pos.sign)} ${esc(pos.degree)}`) : ''}
+        ${dl('tplanet', a.natalPlanet, `Natal ${esc(glyph(a.natalPlanet))} ${esc(planetName(a.natalPlanet))}`)}</div>`)}`
+  };
+}
+
+function transitSkyDetail(key, ctx) {
+  const p = ctx.transits?.positions.find(x => x.key === key);
+  if (!p) return null;
+  const aspects = ctx.transits.aspects.filter(a => a.transitPlanet === key);
+  return {
+    label: 'In the sky now',
+    title: `${esc(glyph(key))} ${esc(planetName(key))} in ${esc(p.sign)}`,
+    body: `
+      <div class="dp-keynote">${esc(SIGN_GLYPHS[signIndex(p.longitude)])}︎ ${esc(p.sign)} ${esc(p.degree)}${p.retrograde ? ' · retrograde' : ''}${p.house ? ` · your ${ordinal(p.house)} house` : ''}</div>
+      ${para(TRANSIT_TEXT[key])}
+      ${p.house ? houseLine(p.house) : ''}
+      ${p.retrograde ? para('Retrograde: seen from Earth it is moving backwards for a while, a time to review what it stands for.') : ''}
+      ${aspects.length ? section('Touching your chart', aspects.map(a =>
+        `<div class="dp-row">${dl('ttaspect', transitAspectId(a), `${esc(a.symbol)} ${esc(cap(a.aspect))} natal ${esc(planetName(a.natalPlanet))}`)}<span class="dp-row-note">orb ${esc(a.orb.toFixed(2))}°</span></div>`).join(''))
+        : para('No close aspects to your natal planets right now.')}`
+  };
+}
+
 addRenderers('lens', {
+  ttaspect: transitAspectDetail,
+  tsky: transitSkyDetail,
   woven: wovenDetail,
   sphere: sphereDetail,
   tplanet: tropicalPlanetDetail,

@@ -679,7 +679,8 @@ const TOOLS = [
           const prefs = askedHouses ? null : await preferencesFor(ctx);
           const houseSystem = askedHouses ?? (HOUSE_SYSTEMS.includes(prefs?.houseSystem) ? prefs.houseSystem : 'whole-sign');
           const placed = !b.timeUnknown && b.lat != null && b.lon != null;
-          const natal = calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, b.lat ?? null, b.lon ?? null, { houseSystem });
+          // At a guessed noon the natal angles would mislead: no place → no houses, no ASC/MC aspects.
+          const natal = calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, placed ? b.lat : null, placed ? b.lon : null, { houseSystem });
           out[camel(key)] = {
             ...tropicalTransitsSummary(natal, d, { withHouses: placed }),
             ...(placed ? { houseSystem: natal.houses?.system } : { houses: 'Natal houses need the birth place and an exact birth time.' })

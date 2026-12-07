@@ -60,9 +60,13 @@ export function spreadGlyphs(points, min = 8) {
   return Object.fromEntries(order.map((p, i) => [p.key, norm(pos[i] + base)]));
 }
 
-/** The wheel as an SVG string. */
-export function wheelSvg({ points, aspects, asc, mc, cusps }) {
-  const R = 190, rSign = 158, rTick = 150, rGlyph = 132, rAsp = 104;
+/**
+ * The wheel as an SVG string. `outer` (optional) adds a second ring outside
+ * the signs: transiting planets [{ key, lon, label }], each opening tsky:<key>.
+ */
+export function wheelSvg({ points, aspects, asc, mc, cusps, outer = null }) {
+  const R = 190, rSign = 158, rTick = 150, rGlyph = 132, rAsp = 104, rOuter = R + 20;
+  const span = outer?.length ? 236 : 205;
   const rot = asc ?? 0; // the Ascendant (or 0° Aries) sits at nine o'clock
   const xy = (lon, r) => {
     const a = (180 + (lon - rot)) * Math.PI / 180;
@@ -124,7 +128,21 @@ export function wheelSvg({ points, aspects, asc, mc, cusps }) {
       `<text class="wh-axis-label" x="${mx}" y="${my < 0 ? my - 4 : my + 12}">MC</text>`);
   }
 
-  return `<svg class="natal-wheel" viewBox="-205 -205 410 410" role="group" aria-label="Natal wheel">
+  const outerShown = outer?.length ? spreadGlyphs(outer.map(p => ({ key: p.key, lon: p.lon })), 9) : {};
+  const outerRing = outer?.length ? `<circle class="wh-ring faint" r="${R + 32}"/>` + outer.map(p => {
+    const [x1, y1] = xy(p.lon, R), [x2, y2] = xy(p.lon, R + 6);
+    const [lx, ly] = xy(outerShown[p.key], rOuter - 7);
+    const [gx, gy] = xy(outerShown[p.key], rOuter);
+    return `<g class="wh-planet wh-transit" ${dt('tsky', p.key)} aria-label="${esc(p.label)}">
+      <title>${esc(p.label)}</title>
+      <line class="wh-ptick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>
+      <line class="wh-lead" x1="${x2}" y1="${y2}" x2="${lx}" y2="${ly}"/>
+      <circle class="wh-hit" cx="${gx}" cy="${gy}" r="11"/>
+      <text class="wh-glyph" x="${gx}" y="${gy}">${esc(glyph(p.key))}</text>
+    </g>`;
+  }).join('') : '';
+
+  return `<svg class="natal-wheel${outer?.length ? ' has-transits' : ''}" viewBox="${-span} ${-span} ${span * 2} ${span * 2}" role="group" aria-label="${outer?.length ? 'Natal wheel with transits on the outer ring' : 'Natal wheel'}">
     <circle class="wh-ground" r="${R}"/>
     ${signs}
     <circle class="wh-ring" r="${R}"/><circle class="wh-ring" r="${rSign}"/>
@@ -134,6 +152,7 @@ export function wheelSvg({ points, aspects, asc, mc, cusps }) {
     ${aspectLines}
     ${axes.join('')}
     ${planets}
+    ${outerRing}
   </svg>`;
 }
 

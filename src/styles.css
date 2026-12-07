@@ -2943,3 +2943,13 @@ button.big3-item:hover { border-color: var(--accent); }
   font-variant-emoji: text;
 }
 .lp-chip[aria-disabled="true"] { cursor: default; opacity: 0.75; }
+
+/* Transits: Human Design · Astrology lens (src/views/transits.js) */
+.transit-lens { margin: 0 0 14px; }
+#transits-view .transit-layout[hidden], #transits-view .transit-view-toolbar[hidden], .transit-astro[hidden] { display: none; }
+.transit-astro .transit-sky { margin-top: 22px; }
+.transit-astro .transit-sky .lens-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: 18px; }
+.natal-wheel.has-transits { max-width: 520px; }
+.wh-transit .wh-glyph { fill: var(--transit-source); }
+.wh-transit .wh-ptick { stroke: var(--transit-source); }
+.lr-retro { color: var(--text-tertiary); font-size: 0.85em; margin-left: 2px; }

@@ -354,10 +354,11 @@ export function buildGuideChartContext({ birth, compareBirth = null, lenses, hou
     ? locationLine(computeLenses(birth, ['astrocartography'], { location, now }).parts.astrocartography.location)
     : null;
   // Timing questions are common; with the tropical lens, today's transits ride along.
+  const placed = !birth.timeUnknown && birth.lat != null && birth.lon != null;
   const transits = wanted.includes('tropical')
     ? transitsSection(tropicalTransitsSummary(
-      calculateAstrology(birth.birthDate, birth.birthHour, birth.utcOffset, birth.lat ?? null, birth.lon ?? null, { houseSystem }),
-      now.toISOString().slice(0, 10), { limit: 8, withHouses: !birth.timeUnknown && birth.lat != null && birth.lon != null }))
+      calculateAstrology(birth.birthDate, birth.birthHour, birth.utcOffset, placed ? birth.lat : null, placed ? birth.lon : null, { houseSystem }),
+      now.toISOString().slice(0, 10), { limit: 8, withHouses: placed }))
     : null;
   const connection = compareBirth
     ? compareSection(birth, compareBirth, hd, calculateHumanDesign(compareBirth.birthDate, compareBirth.birthHour, compareBirth.utcOffset), wanted)
@@ -408,7 +409,7 @@ export function mockAnswer(v, now = new Date()) {
     const t = parts.tropical;
     said.push(`Tropical astrology: Sun in ${t.planets.sun}, Moon in ${t.planets.moon}, rising ${t.rising}${typeof t.houses === 'object' ? ` (${t.houses.system === 'placidus' ? 'Placidus' : 'Whole Sign'} houses)` : ''}.`);
     const placed = !b.timeUnknown && b.lat != null && b.lon != null;
-    const tr = tropicalTransitsSummary(calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, b.lat ?? null, b.lon ?? null, { houseSystem: v.houseSystem }),
+    const tr = tropicalTransitsSummary(calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, placed ? b.lat : null, placed ? b.lon : null, { houseSystem: v.houseSystem }),
       now.toISOString().slice(0, 10), { limit: 1, withHouses: placed });
     if (tr.aspects[0]) said.push(`The tightest transit today: ${tr.aspects[0]}.`);
   }
