@@ -62,7 +62,7 @@ const TYPE_PLAIN = {
   'Reflector': 'You mirror the health of your community. Take a full lunar cycle (~28 days) before big decisions and choose your environments carefully.'
 };
 
-export function renderChartView(data, { onShare, onRename } = {}) {
+export function renderChartView(data, { onShare, onRename, onAsk } = {}) {
   current = data;
   const { birth, chart } = data;
 
@@ -96,9 +96,11 @@ export function renderChartView(data, { onShare, onRename } = {}) {
       <button id="share-chart" class="btn-secondary btn-small">Copy chart link</button>
       <button id="save-image" class="btn-secondary btn-small">Save image</button>
       <button id="invite-compare" class="btn-secondary btn-small">Invite to compare</button>
+      ${onAsk ? '<button type="button" id="ask-chart" class="link-button banner-ask">Ask about this chart →</button>' : ''}
     </div>
   `;
   document.getElementById('rename-chart')?.addEventListener('click', () => onRename());
+  document.getElementById('ask-chart')?.addEventListener('click', () => onAsk());
   renderStartHere(chart, !!birth.id);
 
   document.getElementById('share-chart').addEventListener('click', async (e) => {

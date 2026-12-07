@@ -17,6 +17,7 @@ import { setupTransitView, renderTransits } from './views/transits.js';
 import { setupConnectionView, renderConnectionView, compareWithGuest, rerenderConnectionGraphs } from './views/connection.js';
 import { setupTeamView, renderTeamView } from './views/team.js';
 import { setupTimelineView } from './views/timeline.js';
+import { setupGuideView, renderGuideView, openGuide } from './views/guide.js';
 import { setupLenses, showChartLens, initialLens, getLens, returnToLenses, leaveLenses } from './views/lenses/index.js';
 import { initDetailPanel, closeDetail } from './detail-panel.js';
 import { nameToSave } from './lib/starthere.js';
@@ -68,6 +69,7 @@ registerView('transits', { onShow: () => renderTransits() });
 registerView('timeline', { onShow: () => timelineView?.activate(), onHide: () => timelineView?.deactivate() });
 registerView('connection', { onShow: () => renderConnectionView() });
 registerView('team', { onShow: () => renderTeamView() });
+registerView('guide', { onShow: () => renderGuideView() });
 
 function showView(view) {
   closeDetail(); // a panel belongs to the view it was opened from
@@ -251,11 +253,26 @@ function loadBirth(birth, { save = false, lens = getLens() } = {}) {
     // No optional chaining — a missing clipboard API must reject so the
     // button reports failure honestly instead of "copied".
     onShare: () => navigator.clipboard.writeText(shareUrl(resolved, { lens: getLens() })),
-    onRename: () => openEditPerson(resolved)
+    onRename: () => openEditPerson(resolved),
+    // Ask opens on the lens on screen.
+    onAsk: () => { openGuide({ lens: getLens() }); showView('guide'); }
   });
   showChartLens(currentData, lens);
   renderPeopleSwitcher();
   showView('chart');
+}
+
+/** The "Connect your AI" panel: the sync popover (sign in, then the /mcp URL and steps). */
+function openConnectYourAi() {
+  const popover = document.getElementById('sync-popover');
+  const button = document.getElementById('sync-button');
+  if (!syncAvailable || !popover || button?.classList.contains('hidden')) {
+    window.open('https://openhumandesign.com/', '_blank', 'noopener');
+    return;
+  }
+  popover.classList.remove('hidden');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  (popover.querySelector('#sync-email') || popover.querySelector('#copy-mcp'))?.focus({ preventScroll: true });
 }
 
 // ==========================================
@@ -370,6 +387,7 @@ function init() {
   setupConnectionView();
   setupTeamView();
   timelineView = setupTimelineView();
+  setupGuideView({ onConnect: openConnectYourAi });
   setupPeopleSwitcher();
   setupLenses({ onLensChange: (lens) => { if (currentData) writeUrl(currentData.birth, lens); } });
 
