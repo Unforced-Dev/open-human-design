@@ -95,7 +95,7 @@ export function renderWoven(container, data, { prefs }) {
           ${cell('gene_keys', 'Gene Keys', r.geneKey ? `<span class="wv-main">Key ${r.geneKey.key}.${r.geneKey.line}</span><span class="wv-sub">${esc(r.geneKey.shadow)} → ${esc(r.geneKey.gift)} → ${esc(r.geneKey.siddhi)}</span>` : '<span class="wv-sub">—</span>')}
         </button>`).join('')}
     </div>
-    <p class="lens-foot">Tropical measures the zodiac from the seasons; Sidereal from the stars (Lahiri). Human Design and Gene Keys read the same tropical positions as 64 gates. Earth is the point opposite the Sun.${drawn ? ` Houses are ${esc(HOUSE_LABELS[drawn.system])}${drawn.fallbackReason ? ` (${esc(HOUSE_LABELS[drawn.requested])} can't be drawn for this birthplace)` : ''}.` : ''}</p>`;
+    <p class="lens-foot">Tropical measures the zodiac from the seasons; Sidereal from the stars (Lahiri). Human Design and Gene Keys read the same tropical positions as 64 gates. Earth is the point opposite the Sun.${drawn ? ` Houses are ${esc(HOUSE_LABELS[drawn.system])}${drawn.fallbackReason ? ` (${esc(HOUSE_LABELS[drawn.requested])} ${drawn.fallbackReason === 'polar-latitude' ? "can't be drawn this close to the pole" : "couldn't be worked out for this chart"})` : ''}.` : ''}</p>`;
 
   // A column chip edits the Self lenses; the preference listener re-renders.
   container.querySelectorAll('[data-wv-col]').forEach(b => b.addEventListener('click', () => {

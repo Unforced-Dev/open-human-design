@@ -14,6 +14,16 @@ export const MAX_TURNS = 10;
 export const MAX_QUESTION_CHARS = 1500;
 /** Longest earlier answer the Worker takes back (worker/guide.js MAX_ASSISTANT_CHARS). */
 export const MAX_ASSISTANT_CHARS = 4000;
+/** The Worker refuses bodies over 32 KB (worker/guide.js MAX_BODY_BYTES); stay under with room. */
+export const MAX_BODY_BYTES = 30 * 1024;
+
+/** Cut to at most `n` UTF-16 units without splitting a surrogate pair. */
+function cut(text, n) {
+  let end = n;
+  const c = text.charCodeAt(end - 1);
+  if (c >= 0xd800 && c <= 0xdbff) end -= 1;
+  return text.slice(0, end);
+}
 
 /** App birth (src/lib/chartdata.js shape) → the guide's birth input. */
 export function guideBirth(birth) {
@@ -36,13 +46,13 @@ export function windowMessages(messages, max = MAX_TURNS) {
   // Only role and text go back; a long earlier answer is cut to what the Worker accepts.
   return out.map(m => ({
     role: m.role,
-    content: m.role === 'assistant' && m.content.length > MAX_ASSISTANT_CHARS ? `${m.content.slice(0, MAX_ASSISTANT_CHARS - 1)}…` : m.content
+    content: m.role === 'assistant' && m.content.length > MAX_ASSISTANT_CHARS ? `${cut(m.content, MAX_ASSISTANT_CHARS - 1)}…` : m.content
   }));
 }
 
 /** The POST /api/guide body. The Worker computes the chart; we only send birth data. */
 export function guideRequest({ birth, compareBirth = null, lenses, houseSystem, place = null, messages }) {
-  return {
+  const body = {
     birth: guideBirth(birth),
     ...(compareBirth ? { compareBirth: guideBirth(compareBirth) } : {}),
     lenses,
@@ -50,6 +60,14 @@ export function guideRequest({ birth, compareBirth = null, lenses, houseSystem, 
     ...(place ? { location: { lat: place.lat, lon: place.lon, name: place.name || undefined } } : {}),
     messages: windowMessages(messages)
   };
+  // Long non-Latin conversations can pass the byte cap first: drop the oldest exchanges.
+  const bytes = () => new TextEncoder().encode(JSON.stringify(body)).length;
+  while (bytes() > MAX_BODY_BYTES && body.messages.length > 1) {
+    let next = body.messages.slice(1);
+    while (next.length > 1 && next[0].role !== 'user') next = next.slice(1);
+    body.messages = next;
+  }
+  return body;
 }
 
 const yearOf = (iso) => new Date(iso).getUTCFullYear();

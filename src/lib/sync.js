@@ -191,8 +191,9 @@ export function syncPreferences() {
           try {
             res = await api('/api/preferences', { method: 'PUT', body: JSON.stringify(wirePrefs(getPreferences())) });
           } catch (e) {
-            // Offline, a server error or a rate limit: keep it for later. A 4xx is a rejection: drop it.
-            if (e.status === undefined || e.status >= 500 || e.status === 429) setPrefsDirty(true);
+            // Only a malformed or oversized document (400, 413) is dropped; offline, an expired
+            // session, a server error or a rate limit keep the change for the next run.
+            if (e.status !== 400 && e.status !== 413) setPrefsDirty(true);
             throw e;
           }
           // Adopt the server's timestamp without re-rendering anything.
@@ -209,7 +210,8 @@ export function syncPreferences() {
         }
         if (!prefsDirty() && !prefsAgain) return true;
       }
-      return true;
+      if (prefsDirty()) { clearTimeout(prefsTimer); prefsTimer = setTimeout(() => syncPreferences(), 800); }
+      return !prefsDirty();
     } catch (e) {
       console.warn('preferences sync failed:', e.message);
       return false;

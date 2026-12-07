@@ -92,3 +92,15 @@ test('a long earlier answer is cut to what the Worker takes back, so follow-ups 
   const v = validateGuideRequest(body);
   assert.ok(v.ok, v.error);
 });
+
+test('a long non-Latin conversation stays under the byte cap and never splits an emoji', () => {
+  const msgs = [];
+  for (let i = 0; i < 5; i++) msgs.push({ role: 'user', content: 'あ'.repeat(1500) }, { role: 'assistant', content: `${'и'.repeat(3998)}😀😀` });
+  msgs.push({ role: 'user', content: 'Последний вопрос?' });
+  const body = guideRequest({ birth: SAM, lenses: ['human_design'], houseSystem: 'whole-sign', messages: msgs });
+  assert.ok(new TextEncoder().encode(JSON.stringify(body)).length <= 32 * 1024);
+  assert.equal(body.messages[0].role, 'user');
+  assert.equal(body.messages.at(-1).content, 'Последний вопрос?');
+  for (const m of body.messages) assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(m.content), 'lone high surrogate');
+  assert.ok(validateGuideRequest(JSON.parse(JSON.stringify(body))).ok);
+});

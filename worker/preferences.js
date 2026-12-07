@@ -59,7 +59,12 @@ export function validatePreferences(input, { lenient = false } = {}) {
     if (!ctx) return { ok: false, error: `contextLenses: "${k.slice(0, 30)}" is not a context. Use any of: ${CONTEXTS.join(', ')}` };
     if (ctx in contextLenses) continue;
     const list = ctxIn[k];
-    if (lenient && (!Array.isArray(list) || list.some(l => !PREF_LENSES.includes(l)))) continue;
+    if (lenient) {
+      if (!Array.isArray(list)) continue;
+      const kept = [...new Set(list.filter(l => PREF_LENSES.includes(l)))];
+      if (kept.length) contextLenses[ctx] = kept;
+      continue;
+    }
     if (!Array.isArray(list) || list.length > PREF_LENSES.length) return { ok: false, error: `contextLenses.${k} must be a list of up to ${PREF_LENSES.length} lenses` };
     const lenses = [];
     for (const l of list) {

@@ -14,7 +14,7 @@ import { registerScope, openDetail, closeDetail, refreshDetail } from '../detail
 import { getCurrentChart } from './chart.js';
 import { lensData, astroTransits, transitAspectId, TROPICAL_PLANETS, tropicalPoint, glyph, planetName, SIGN_GLYPHS, signIndex } from '../lib/lenses.js';
 import '../lib/lens-details.js'; // registers the ttaspect / tsky kinds
-import { getPreferences, lensForContext, HOUSE_LABELS } from '../lib/preferences.js';
+import { getPreferences, lensForContext, onPreferencesChange, HOUSE_LABELS } from '../lib/preferences.js';
 import { wheelSvg } from './lenses/tropical.js';
 import { dt } from '../lib/details.js';
 
@@ -23,6 +23,13 @@ const TRANSIT_LENSES = ['human_design', 'tropical'];
 let transitLens = null;     // the lens on screen
 let transitLensChosen = false; // a click this session wins over the Timing preference
 let astroContext = null; // { data, chart, geneKeys, houseSystem, transits } on screen
+
+// A new Timing preference (set here or synced) beats a click from earlier in the session.
+let lastTiming = JSON.stringify(getPreferences().contextLenses.timing);
+onPreferencesChange((prefs) => {
+  const timing = JSON.stringify(prefs.contextLenses.timing);
+  if (timing !== lastTiming) { lastTiming = timing; transitLensChosen = false; }
+});
 
 registerScope('astro-transit', {
   renderer: 'lens',
