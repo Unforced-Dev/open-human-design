@@ -155,9 +155,14 @@ for (const size of SIZES) {
       const rows = await page.locator('button.wv-row').count();
       expect(rows >= 13, `${rows} rows`);
       expect(!/lens=/.test(page.url()) || /lens=woven/.test(page.url()), `URL ${page.url()}`);
-      // Sidereal column is off by default (not in any context preference); turn it on.
+      // Columns follow the Self lenses (Human Design + Gene Keys by default);
+      // the chips edit that preference.
+      expect(await page.locator('.wv-row .wv-tropical').count() === 0, 'Tropical shown though not in Self');
       await page.click('[data-wv-col="sidereal"]');
+      await page.click('[data-wv-col="tropical"]');
       expect(await page.locator('.wv-row .wv-sidereal').count() >= 13, 'sidereal column missing');
+      const self = await page.evaluate(() => JSON.parse(localStorage.getItem('ohd-lens-prefs-v1')).contextLenses.self);
+      expect(self.join() === 'tropical,sidereal,human_design,gene_keys', `Self now ${self}`);
       await noErrors(page, 'Woven');
       await shot(page, `${tag}-2-woven`);
       const title = await opensDetail(page, 'button.wv-row', 'Woven row');
@@ -309,6 +314,14 @@ for (const size of SIZES) {
     await page.waitForSelector('#lens-view[data-lens="sidereal"] .lens-title');
     expect(await page.isHidden('#chart-view .chart-layout'), 'bodygraph showing');
     await noErrors(page, 'sidereal link');
+    await page.context().close();
+  });
+
+  await check('a link naming a non-view (view=toString) still opens the chart', async () => {
+    const page = await newPage(size, 'light');
+    await page.goto(chartUrl('&view=toString'));
+    await page.waitForSelector('#chart-view:not(.hidden) .bodygraph-svg');
+    await noErrors(page, 'view=toString');
     await page.context().close();
   });
 

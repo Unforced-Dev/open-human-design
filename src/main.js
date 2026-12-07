@@ -17,7 +17,7 @@ import { setupTransitView, renderTransits } from './views/transits.js';
 import { setupConnectionView, renderConnectionView, compareWithGuest, rerenderConnectionGraphs } from './views/connection.js';
 import { setupTeamView, renderTeamView } from './views/team.js';
 import { setupTimelineView } from './views/timeline.js';
-import { setupLenses, showChartLens, initialLens, getLens } from './views/lenses/index.js';
+import { setupLenses, showChartLens, initialLens, getLens, returnToLenses, leaveLenses } from './views/lenses/index.js';
 import { initDetailPanel, closeDetail } from './detail-panel.js';
 import { nameToSave } from './lib/starthere.js';
 
@@ -59,11 +59,11 @@ function toggleTheme() {
 // data-view="<name>"; onShow runs each time it opens, onHide when another
 // view opens. A new view (Wave 2's in-app guide) registers here and adds its
 // section and nav button — nothing else in navigation changes.
-const VIEW_HOOKS = {};
+const VIEW_HOOKS = Object.create(null); // no inherited names: ?view=toString is not a view
 function registerView(name, hooks = {}) { VIEW_HOOKS[name] = hooks; }
 const viewNames = () => Object.keys(VIEW_HOOKS);
 
-registerView('chart');
+registerView('chart', { onShow: () => returnToLenses(), onHide: () => leaveLenses() });
 registerView('transits', { onShow: () => renderTransits() });
 registerView('timeline', { onShow: () => timelineView?.activate(), onHide: () => timelineView?.deactivate() });
 registerView('connection', { onShow: () => renderConnectionView() });
@@ -71,6 +71,7 @@ registerView('team', { onShow: () => renderTeamView() });
 
 function showView(view) {
   closeDetail(); // a panel belongs to the view it was opened from
+  if (!VIEW_HOOKS[view]) return;
   for (const v of viewNames()) if (v !== view) VIEW_HOOKS[v].onHide?.();
   if (!currentData && view !== 'chart') return;
   document.body.classList.toggle('timeline-active', view === 'timeline' && !!currentData);

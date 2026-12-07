@@ -170,7 +170,9 @@ function tropicalPlanetDetail(key, ctx) {
   const i = signIndex(p.longitude);
   const houses = housesFor(astro, ctx.houseSystem, { anglesKnown: ctx.data.anglesKnown });
   const house = houses && key !== 'ascendant' ? houseOf(p.longitude, houses.cusps) : null;
-  const aspects = (astro.aspects || []).filter(a => a.planet1 === key || a.planet2 === key);
+  const ANGLES = ['ascendant', 'rising', 'midheaven'];
+  const aspects = (astro.aspects || []).filter(a => (a.planet1 === key || a.planet2 === key)
+    && (ctx.data.anglesKnown || (!ANGLES.includes(a.planet1) && !ANGLES.includes(a.planet2))));
   const act = ctx.chart?.gates?.personality?.[key];
   return {
     label: 'Tropical',

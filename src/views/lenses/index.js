@@ -19,7 +19,7 @@ import { renderWoven } from './woven.js';
 import { renderGeneKeys } from './genekeys.js';
 import { renderTropical } from './tropical.js';
 import { renderSidereal } from './sidereal.js';
-import { renderAstrocartography, getPlace } from './astrocartography.js';
+import { renderAstrocartography, getPlace, closeAstrocartography } from './astrocartography.js';
 
 const RENDERERS = {
   woven: renderWoven,
@@ -110,9 +110,15 @@ export function showChartLens(data, nextLens = lens) {
   applyLens();
 }
 
-/** Re-render the open lens view (theme change, preference change). */
-export function rerenderLens() {
-  if (current && lens !== 'human_design') renderLens();
+let left = false; // the chart screen was left, so the open lens let go of its listeners
+
+/** Leaving the chart screen: release what a lens holds (the map's place search). */
+export function leaveLenses() { closeAstrocartography(); left = true; }
+
+/** Back on the chart screen: re-render the open lens if it was released. */
+export function returnToLenses() {
+  if (left && current && lens !== 'human_design') renderLens();
+  left = false;
 }
 
 function setLensTo(next) {
@@ -134,6 +140,7 @@ function applyLens() {
   document.getElementById('chart-view').dataset.lens = lens;
   document.getElementById('type-banner').classList.toggle('banner-compact', !hd);
   const view = document.getElementById('lens-view');
+  if (lens !== 'astrocartography') closeAstrocartography();
   view.hidden = hd;
   if (hd) { view.innerHTML = ''; return; }
   renderLens();
@@ -153,9 +160,9 @@ function renderLens() {
 
 const CONTEXT_HINTS = {
   self: 'Woven weaves these.',
-  timing: 'For transits and timing.',
+  timing: 'Kept for timing views.',
   relationships: 'Connection opens on the first.',
-  places: 'For place and travel views.'
+  places: 'Kept for place views.'
 };
 
 function openPrefs() {

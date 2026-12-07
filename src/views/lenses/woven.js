@@ -8,6 +8,7 @@
 import { esc } from '../../lib/format.js';
 import { dt } from '../../lib/details.js';
 import { wovenSynthesis } from '../../lib/lenses.js';
+import { getPreferences, savePreferences } from '../../lib/preferences.js';
 import { lensHead, timeNote } from './common.js';
 
 export const WOVEN_COLUMNS = [
@@ -19,20 +20,18 @@ export const WOVEN_COLUMNS = [
 const WEAVABLE = WOVEN_COLUMNS.map(c => c.id);
 
 /**
- * Columns to show by default: the weavable lenses named in any context
- * preference (defaults: Human Design, Gene Keys, Tropical). Fewer than two
- * would not be a weave, so then all four.
+ * Columns: the weavable lenses in the Self preference (defaults: Human
+ * Design and Gene Keys). Fewer than two would not be a weave, so then all four.
+ * The column chips edit that same preference.
  */
 export function defaultColumns(prefs) {
-  const named = new Set(Object.values(prefs.contextLenses).flat());
-  const cols = WEAVABLE.filter(id => named.has(id));
+  const self = new Set(prefs.contextLenses.self);
+  const cols = WEAVABLE.filter(id => self.has(id));
   return cols.length >= 2 ? cols : [...WEAVABLE];
 }
 
-let chosen = null; // the person's column choice this session (null = follow preferences)
-
 export function renderWoven(container, data, { prefs }) {
-  const cols = chosen || defaultColumns(prefs);
+  const cols = defaultColumns(prefs);
   const syn = wovenSynthesis(data);
   const rows = data.woven();
   const hd = syn.humanDesign, gk = syn.geneKeys, tr = syn.tropical, sd = syn.sidereal;
@@ -42,7 +41,7 @@ export function renderWoven(container, data, { prefs }) {
     ? `<span class="wv-cell wv-${id}"><span class="wv-label">${label}</span>${html}</span>` : '';
 
   container.innerHTML = `
-    ${lensHead('Woven', 'Your chart through four lenses at once. Tap any card or row for the combined reading.')}
+    ${lensHead('Woven', 'Your chart through several lenses at once. Tap any card or row for the combined reading.')}
     ${timeNote(data, 'The Moon, Ascendant and current dasha may be off.')}
     <div class="woven-strip">
       <button type="button" class="woven-card" ${dt('type', hd.type)}>
@@ -94,13 +93,13 @@ export function renderWoven(container, data, { prefs }) {
     </div>
     <p class="lens-foot">Tropical measures the zodiac from the seasons; Sidereal from the stars (Lahiri). Human Design and Gene Keys read the same tropical positions as 64 gates. Earth is the point opposite the Sun.</p>`;
 
+  // A column chip edits the Self lenses; the preference listener re-renders.
   container.querySelectorAll('[data-wv-col]').forEach(b => b.addEventListener('click', () => {
     const id = b.dataset.wvCol;
-    const now = chosen || defaultColumns(prefs);
-    const next = now.includes(id) ? now.filter(x => x !== id) : WEAVABLE.filter(x => x === id || now.includes(x));
-    if (!next.length) return;
-    chosen = next;
-    renderWoven(container, data, { prefs });
+    const next = cols.includes(id) ? cols.filter(x => x !== id) : WEAVABLE.filter(x => x === id || cols.includes(x));
+    if (next.length < 2) return; // a weave needs two lenses
+    const others = getPreferences().contextLenses.self.filter(x => !WEAVABLE.includes(x));
+    savePreferences({ contextLenses: { self: [...WEAVABLE.filter(x => next.includes(x)), ...others] } });
     container.querySelector(`[data-wv-col="${id}"]`)?.focus();
   }));
 }

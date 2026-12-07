@@ -173,8 +173,24 @@ test('map lines split at the date line instead of streaking across the map', () 
   }
 });
 
-test('Woven columns follow the context preferences', () => {
-  assert.deepEqual(defaultColumns(DEFAULT_PREFERENCES), ['tropical', 'human_design', 'gene_keys']);
-  const only = { contextLenses: { self: ['astrocartography'], timing: ['woven'], relationships: ['tropical'], places: ['astrocartography'] } };
-  assert.deepEqual(defaultColumns(only), ['tropical', 'sidereal', 'human_design', 'gene_keys']); // one is not a weave
+test('Woven columns follow the Self lenses, in table order', () => {
+  assert.deepEqual(defaultColumns(DEFAULT_PREFERENCES), ['human_design', 'gene_keys']);
+  const self = (list) => ({ contextLenses: { ...DEFAULT_PREFERENCES.contextLenses, self: list } });
+  assert.deepEqual(defaultColumns(self(['gene_keys', 'woven', 'sidereal'])), ['sidereal', 'gene_keys']);
+  // Timing and Relationships do not leak into Woven.
+  assert.deepEqual(defaultColumns({ contextLenses: { ...self(['human_design', 'gene_keys']).contextLenses, timing: ['sidereal'] } }), ['human_design', 'gene_keys']);
+  assert.deepEqual(defaultColumns(self(['astrocartography'])), ['tropical', 'sidereal', 'human_design', 'gene_keys']); // one is not a weave
+});
+
+test('no birth time: a planet panel lists no aspects to the noon Ascendant or Midheaven', async () => {
+  const { renderDetail } = await import('../src/lib/details.js');
+  await import('../src/lib/lens-details.js');
+  const current = computeChart({ ...PEOPLE[0], timeUnknown: true }); // place known, time not
+  const data = lensData(current);
+  assert.ok(data.astrology().aspects.some(a => ['ascendant', 'midheaven'].includes(a.planet2)), 'fixture has angle aspects');
+  const ctx = { data, chart: current.chart, geneKeys: current.geneKeys, houseSystem: 'whole-sign' };
+  for (const key of ['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto']) {
+    const out = renderDetail('lens', 'tplanet', key, ctx);
+    assert.ok(!/~(ascendant|midheaven)~|(ascendant|midheaven)~/.test(out.body), `${key} links an angle aspect`);
+  }
 });

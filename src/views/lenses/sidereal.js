@@ -42,9 +42,9 @@ export function renderSidereal(container, data, { now = new Date() } = {}) {
     <div class="lens-panel">
       <div class="panel-title">Vimshottari dasha</div>
       ${cur ? `<p class="dasha-now">Now in <strong>${esc(cur.lord)}</strong> Mahadasha, about <strong>${cur.yearsRemaining.toFixed(1)} years</strong> left (until ${year(cur.endDate)}).</p>` : ''}
-      <div class="dasha-bar" role="list">
+      <div class="dasha-bar" aria-hidden="true">
         ${dashas.map((d, i) => `
-          <button type="button" role="listitem" class="dasha-seg ${cur?.index === i ? 'now' : ''} ${i % 2 ? 'alt' : ''}" style="flex-grow:${d.years.toFixed(3)}" ${dt('dasha', i)} title="${esc(d.lord)} · ${year(d.startDate)}–${year(d.endDate)}">
+          <button type="button" tabindex="-1" class="dasha-seg ${cur?.index === i ? 'now' : ''} ${i % 2 ? 'alt' : ''}" style="flex-grow:${d.years.toFixed(3)}" data-detail="dasha:${i}" title="${esc(d.lord)} · ${year(d.startDate)}–${year(d.endDate)}">
             <span class="ds-lord">${esc(d.lord.slice(0, 2))}</span>
           </button>`).join('')}
         ${cur ? `<span class="dasha-now-mark" style="left:${nowPct.toFixed(2)}%" aria-hidden="true"></span>` : ''}

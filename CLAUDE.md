@@ -47,7 +47,12 @@ src/
 │   ├── chartdata.js   # computeChart + birth-time sensitivityCheck (±15min diff)
 │   ├── location.js    # re-exports natalengine timezone module (Open-Meteo + Intl IANA history)
 │   ├── people.js      # saved people, backed by natalengine profile storage (interop)
-│   ├── share.js       # birth data ↔ URL params (shareable chart links, ?view= deep links)
+│   ├── share.js       # birth data ↔ URL params (shareable chart links, ?view= and &lens= deep links)
+│   ├── preferences.js # lens preferences (ohd-lens-prefs-v1): default lens, house system,
+│   │                  #   lenses per context; onPreferencesChange is the sync seam
+│   ├── lenses.js      # lens data per chart (astrology, vedic, astrocartography, Woven rows), cached
+│   ├── lens-details.js # detail-panel kinds for the lenses and Connection's Synastry / Gene Keys
+│   ├── worldmap.js    # Natural Earth 110m land outline for the map
 │   ├── details.js     # pure panel renderers per scope (chart, pair, team); transit-aware
 │   ├── glossary.js    # original interpretive text used by the panel
 │   ├── pair.js        # two-chart model shared by the combined bodygraph and the panel
@@ -58,7 +63,10 @@ src/
     ├── chart.js       # bodygraph + foundation + tabs (Centers/Channels/Gates/Planets/Variable/Cross)
     ├── transits.js    # transit overlay graph + completions
     ├── timeline.js    # bridge from the Timeline feature to the app (chart, graph, panel)
-    ├── connection.js  # two-person comparison (saved people or manual)
+    ├── lenses/        # chart-screen lenses: index.js (lens bar, Lenses popover), woven, genekeys,
+    │                  #   tropical (natal wheel), sidereal (dashas), astrocartography (map + places)
+    ├── connection.js  # two-person comparison: Human Design, Astrology Synastry, Gene Keys
+    ├── connection-lenses.js # pure Synastry / Gene Keys templates
     └── team.js        # penta/group analysis
 
 worker/
@@ -68,8 +76,10 @@ worker/
                        #   streamable HTTP — see docs/PLATFORM.md for the design
 ```
 
-Single-page app, 5 views (chart, transits, timeline, connection, team). State lives in main.js
-(`currentData`); views read it via `chart.js#getCurrentChart()`.
+Single-page app, 5 views (chart, transits, timeline, connection, team), registered with
+`registerView` in main.js. State lives in main.js (`currentData`); views read it via
+`chart.js#getCurrentChart()`. The chart view has six lenses (Human Design, Woven, Gene Keys,
+Tropical, Sidereal, Astrocartography); links without `&lens=` open on Human Design.
 
 ## Key conventions
 

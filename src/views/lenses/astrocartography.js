@@ -33,6 +33,9 @@ let search = null;
 /** The place on the map, for the detail panel's place:here kind. */
 export const getPlace = () => place;
 
+/** Leaving the map: drop the place search's document listener. */
+export function closeAstrocartography() { search?.destroy(); search = null; }
+
 const pathOf = (poly) => 'M' + poly.map(([x, y]) => `${x} ${y}`).join('L');
 
 export function mapSvg(acg, { planets, angles, marker }) {
@@ -87,8 +90,7 @@ function reportHtml() {
 
 export function renderAstrocartography(container, data, { birth }) {
   if (placeFor !== data.current) { place = null; placeFor = data.current; }
-  search?.destroy();
-  search = null;
+  closeAstrocartography();
 
   if (!data.timeKnown) {
     container.innerHTML = `

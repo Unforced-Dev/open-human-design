@@ -166,12 +166,13 @@ const STATES = [
   ['gate-detail', async (page) => {
     await page.click('.panel-tab[data-panel="centers"]');
     await tapGate(page, '#bodygraph-container', 34);
+    await settled(page); // the side panel slides in; a fixed wait was flaky under load
   }],
   ['center-detail', async (page) => {
     await closeDetail(page);
     await page.$eval('#bodygraph-container .bg-center[data-center="throat"]', el =>
       el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    await page.waitForTimeout(400);
+    await settled(page);
   }],
   ['edit-modal', async (page) => {
     await closeDetail(page);
