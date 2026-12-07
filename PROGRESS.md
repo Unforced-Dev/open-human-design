@@ -1,4 +1,4 @@
-> Latest work: multi-lens UI (T-597) — see PROGRESS-multi-lens.md. The notes below are from the tablet pass.
+> Latest work: multi-lens beta (T-600, folds in T-597 and T-598) — see PROGRESS-multi-lens-beta.md. The notes below are from the tablet pass.
 
 # PROGRESS — ux-tablet-pass
 
