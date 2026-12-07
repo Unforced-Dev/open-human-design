@@ -1,3 +1,5 @@
+> Latest work: multi-lens UI (T-597) — see PROGRESS-multi-lens.md. The notes below are from the tablet pass.
+
 # PROGRESS — ux-tablet-pass
 
 Brief: ~/Code/open-human-design/BRIEF-ohd-tablet-pass.md (overflow fixes + click-for-more detail panel).

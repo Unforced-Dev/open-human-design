@@ -20,7 +20,9 @@ import { mkdirSync } from 'node:fs';
 
 const BASE = (process.env.E2E_URL || 'http://localhost:4173').replace(/\/$/, '');
 const CHROME = process.env.CHROME_PATH || '/usr/bin/chromium';
-const SHOT_DIR = 'walkthrough/multi-lens';
+// PLAIN=1: ordinary name and place, shots to walkthrough/multi-lens/plain (for the walkthrough).
+const PLAIN = process.env.PLAIN === '1';
+const SHOT_DIR = PLAIN ? 'walkthrough/multi-lens/plain' : 'walkthrough/multi-lens';
 const SHOTS = process.env.SHOTS !== '0';
 const CITY = process.env.CITY || 'Lisbon';
 
@@ -33,8 +35,8 @@ const THEMES = (process.env.THEMES || 'light,dark').split(',');
 
 // A hostile name and place: if either is ever interpolated unescaped, the
 // onerror handler sets window.__xss.
-const EVIL_NAME = '<img src=x onerror="window.__xss=1">Ada';
-const EVIL_PLACE = 'Denver<svg onload="window.__xss=2">';
+const EVIL_NAME = PLAIN ? 'Ada' : '<img src=x onerror="window.__xss=1">Ada';
+const EVIL_PLACE = PLAIN ? 'Denver, Colorado' : 'Denver<svg onload="window.__xss=2">';
 const chartUrl = (extra = '') => `${BASE}/?${new URLSearchParams({
   d: '1990-06-15', t: '14:30', tz: '-6', n: EVIL_NAME, place: EVIL_PLACE,
   lat: '39.7392', lon: '-104.9847', iana: 'America/Denver'
@@ -144,7 +146,7 @@ for (const size of SIZES) {
       expect(await page.isVisible('#chart-view .chart-layout'), 'bodygraph hidden');
       expect(await page.isHidden('#lens-view'), 'lens view showing');
       const name = (await page.textContent('#type-banner .type-name')).trim();
-      expect(name.includes('<img') && name.endsWith('Ada'), `name not shown as text: ${name}`);
+      expect((PLAIN || name.includes('<img')) && name.endsWith('Ada'), `name not shown as text: ${name}`);
       await noErrors(page, 'Human Design');
       await shot(page, `${tag}-1-human-design`);
     });
@@ -225,7 +227,7 @@ for (const size of SIZES) {
       // Birth place first (hostile name must render as text)…
       await page.click('#acg-birthplace');
       await page.waitForSelector('.acg-report');
-      expect((await page.textContent('.acg-report-head strong')).includes('<svg'), 'birth place name not shown as text');
+      expect((await page.textContent('.acg-report-head strong')).includes(PLAIN ? 'Denver' : '<svg'), 'birth place name not shown as text');
       // …then a real city through the place search (Open-Meteo).
       await page.fill('#acg-search .ps-input', CITY);
       await page.waitForSelector('#acg-search .ps-result', { timeout: 15000 });
@@ -272,7 +274,7 @@ for (const size of SIZES) {
     await check(`${tag}: Connection compares across Human Design, Synastry and Gene Keys`, async () => {
       await page.click('.nav-link[data-view="connection"]');
       await page.waitForSelector('#connection-view:not(.hidden)');
-      await page.fill('#conn-name', 'Bo <b>bold</b>');
+      await page.fill('#conn-name', PLAIN ? 'Bo' : 'Bo <b>bold</b>');
       await page.fill('#conn-date', '1988-02-03');
       await page.fill('#conn-time', '09:00');
       await page.click('#conn-place .ps-toggle');
