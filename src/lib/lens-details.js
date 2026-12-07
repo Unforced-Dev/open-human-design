@@ -28,7 +28,8 @@ import {
   SIGNS, SIGN_GLYPHS, housesFor, houseOf, currentDasha
 } from './lenses.js';
 
-/** Points that need an exact birth time and place ('rising' is the engine's aspect key). */
+/** Points that need an exact birth time and place. The engine names them ascendant and
+ * midheaven; 'rising' is accepted as an alias, defensively. */
 const ANGLE_KEYS = ['ascendant', 'rising', 'midheaven'];
 const touchesAngle = (a) => ANGLE_KEYS.includes(a.planet1) || ANGLE_KEYS.includes(a.planet2);
 

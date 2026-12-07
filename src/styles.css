@@ -2943,4 +2943,3 @@ button.big3-item:hover { border-color: var(--accent); }
   font-variant-emoji: text;
 }
 .lp-chip[aria-disabled="true"] { cursor: default; opacity: 0.75; }
-span.dasha-seg { display: grid; }

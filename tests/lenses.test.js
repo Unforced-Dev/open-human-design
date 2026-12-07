@@ -200,7 +200,8 @@ test('no birth time: an angle aspect or the Rising point does not open at all', 
   const current = computeChart({ ...PEOPLE[0], timeUnknown: true });
   const data = lensData(current);
   const ctx = { data, chart: current.chart, geneKeys: current.geneKeys, houseSystem: 'whole-sign' };
-  const angleAspect = data.astrology().aspects.find(a => ['ascendant', 'midheaven', 'rising'].includes(a.planet2));
+  const angleAspect = data.astrology().aspects.find(a => ['ascendant', 'midheaven'].some(k => k === a.planet1 || k === a.planet2));
+  assert.ok(angleAspect, 'fixture has an angle aspect');
   assert.equal(renderDetail('lens', 'aspect', `${angleAspect.planet1}~${angleAspect.planet2}~${angleAspect.aspect}`, ctx), null);
   for (const k of ['ascendant', 'rising', 'midheaven']) assert.equal(renderDetail('lens', 'tplanet', k, ctx), null, k);
 });

@@ -98,7 +98,7 @@ export function setupLenses({ onLensChange } = {}) {
 
   // A change from elsewhere (sync, another control) re-renders what depends on it.
   onPreferencesChange((_prefs, { source }) => {
-    if (!pop.hidden && source !== 'local') renderPrefs();
+    if (!pop.hidden) renderPrefs(); // any change (a Woven chip, sync) shows in the open popover
     if (current && lens !== 'human_design' && !left) renderLens(); // off-screen: returnToLenses re-renders
   });
 }
