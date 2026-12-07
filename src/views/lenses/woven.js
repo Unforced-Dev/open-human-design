@@ -8,7 +8,7 @@
 import { esc } from '../../lib/format.js';
 import { dt } from '../../lib/details.js';
 import { wovenSynthesis } from '../../lib/lenses.js';
-import { getPreferences, savePreferences } from '../../lib/preferences.js';
+import { getPreferences, savePreferences, HOUSE_LABELS } from '../../lib/preferences.js';
 import { lensHead, timeNote } from './common.js';
 
 export const WOVEN_COLUMNS = [
@@ -33,7 +33,7 @@ export function defaultColumns(prefs) {
 export function renderWoven(container, data, { prefs }) {
   const cols = defaultColumns(prefs);
   const syn = wovenSynthesis(data);
-  const rows = data.woven();
+  const rows = data.woven(prefs.houseSystem);
   const hd = syn.humanDesign, gk = syn.geneKeys, tr = syn.tropical, sd = syn.sidereal;
   const moonNak = sd.moon?.nakshatra;
 
@@ -88,13 +88,13 @@ export function renderWoven(container, data, { prefs }) {
       ${rows.map(r => `
         <button type="button" class="wv-row" ${dt('woven', r.key)}>
           <span class="wv-planet"><span class="wv-glyph" aria-hidden="true">${esc(r.glyph)}</span>${esc(r.name)}</span>
-          ${cell('tropical', 'Tropical', r.tropical ? `<span class="wv-main">${esc(r.tropical.symbol)} ${esc(r.tropical.sign)}</span><span class="wv-sub">${esc(r.tropical.degree)}</span>` : '<span class="wv-sub">—</span>')}
+          ${cell('tropical', 'Tropical', r.tropical ? `<span class="wv-main">${esc(r.tropical.symbol)} ${esc(r.tropical.sign)}</span><span class="wv-sub">${esc(r.tropical.degree)}${r.tropical.house ? ` · house ${r.tropical.house}` : ''}</span>` : '<span class="wv-sub">—</span>')}
           ${cell('sidereal', 'Sidereal', r.sidereal ? `<span class="wv-main">${esc(r.sidereal.rashi)}</span><span class="wv-sub">${esc(r.sidereal.nakshatra)} ${esc(r.sidereal.pada)}</span>` : '<span class="wv-sub">—</span>')}
           ${cell('human_design', 'Human Design', r.hd ? `<span class="wv-main"><span class="wv-p">${r.hd.personality.gate}.${r.hd.personality.line}</span>${r.hd.design ? ` <span class="wv-d">${r.hd.design.gate}.${r.hd.design.line}</span>` : ''}</span><span class="wv-sub">Personality · Design</span>` : '<span class="wv-sub">—</span>')}
           ${cell('gene_keys', 'Gene Keys', r.geneKey ? `<span class="wv-main">Key ${r.geneKey.key}.${r.geneKey.line}</span><span class="wv-sub">${esc(r.geneKey.shadow)} → ${esc(r.geneKey.gift)} → ${esc(r.geneKey.siddhi)}</span>` : '<span class="wv-sub">—</span>')}
         </button>`).join('')}
     </div>
-    <p class="lens-foot">Tropical measures the zodiac from the seasons; Sidereal from the stars (Lahiri). Human Design and Gene Keys read the same tropical positions as 64 gates. Earth is the point opposite the Sun.</p>`;
+    <p class="lens-foot">Tropical measures the zodiac from the seasons; Sidereal from the stars (Lahiri). Human Design and Gene Keys read the same tropical positions as 64 gates. Earth is the point opposite the Sun.${data.anglesKnown ? ` Houses are ${esc(HOUSE_LABELS[prefs.houseSystem])}.` : ''}</p>`;
 
   // A column chip edits the Self lenses; the preference listener re-renders.
   container.querySelectorAll('[data-wv-col]').forEach(b => b.addEventListener('click', () => {

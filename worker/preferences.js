@@ -8,7 +8,7 @@
  *   Preferences = {
  *     defaultLens:   'human_design' | 'woven' | 'gene_keys' | 'tropical' | 'sidereal' | 'astrocartography',
  *     houseSystem:   'whole-sign' | 'placidus',
- *     contextLenses: { [context]: Lens[] }   e.g. { self: [...], connection: [...], team: [...] },
+ *     contextLenses: { self?, timing?, relationships?, places?: Lens[] },
  *     updatedAt:     ISO string (set by the server)
  *   }
  *
@@ -22,8 +22,17 @@
 import { PREF_LENSES, HOUSE_SYSTEMS } from './lenses.js';
 
 export const MAX_PREFS_BYTES = 4096;
-const CONTEXT_KEY = /^[a-z][a-z_]{0,23}$/;
-const MAX_CONTEXTS = 8;
+
+/** The four contexts the app and the connector share (src/lib/preferences.js). */
+export const CONTEXTS = ['self', 'timing', 'relationships', 'places'];
+/** Older or looser names, read as their context. The canonical name wins when both are sent. */
+export const CONTEXT_ALIASES = {
+  me: 'self', natal: 'self', chart: 'self',
+  transits: 'timing', timeline: 'timing',
+  connection: 'relationships', compare: 'relationships', synastry: 'relationships', team: 'relationships',
+  place: 'places', location: 'places', travel: 'places'
+};
+const contextOf = (k) => (CONTEXTS.includes(k) ? k : CONTEXT_ALIASES[k] || null);
 
 /**
  * Validate and normalise a preferences document.
@@ -41,17 +50,21 @@ export function validatePreferences(input) {
 
   const ctxIn = input.contextLenses ?? {};
   if (!ctxIn || typeof ctxIn !== 'object' || Array.isArray(ctxIn)) return { ok: false, error: 'contextLenses must be an object of context → list of lenses' };
-  const keys = Object.keys(ctxIn);
-  if (keys.length > MAX_CONTEXTS) return { ok: false, error: `contextLenses: at most ${MAX_CONTEXTS} contexts` };
+  // Canonical names first, so `relationships` beats a legacy `connection` sent alongside it.
+  const keys = Object.keys(ctxIn).sort((a, b) => Number(!CONTEXTS.includes(a)) - Number(!CONTEXTS.includes(b)));
   const contextLenses = {};
   for (const k of keys) {
-    if (!CONTEXT_KEY.test(k)) return { ok: false, error: `contextLenses: "${k.slice(0, 30)}" is not a valid context name (lowercase letters and _)` };
+    const ctx = contextOf(k);
+    if (!ctx) return { ok: false, error: `contextLenses: "${k.slice(0, 30)}" is not a context. Use any of: ${CONTEXTS.join(', ')}` };
+    if (ctx in contextLenses) continue;
     const list = ctxIn[k];
     if (!Array.isArray(list) || list.length > PREF_LENSES.length) return { ok: false, error: `contextLenses.${k} must be a list of up to ${PREF_LENSES.length} lenses` };
+    const lenses = [];
     for (const l of list) {
       if (!PREF_LENSES.includes(l)) return { ok: false, error: `contextLenses.${k}: "${String(l).slice(0, 30)}" is not a lens. Use any of: ${lensList}` };
+      if (!lenses.includes(l)) lenses.push(l);
     }
-    contextLenses[k] = [...new Set(list)];
+    contextLenses[ctx] = lenses;
   }
   return { ok: true, value: { defaultLens, houseSystem, contextLenses } };
 }

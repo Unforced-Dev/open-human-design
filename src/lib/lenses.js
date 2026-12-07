@@ -77,10 +77,12 @@ export function lensData(current) {
     placeKnown,
     /** Rising, Midheaven and houses need an exact time and a place. */
     anglesKnown: timeKnown && placeKnown,
-    astrology: once('astrology', () => calculateAstrology(birth.birthDate, hour, tz, lat, lon)),
+    /** Tropical chart with houses in `houseSystem` (signs and aspects are the same in both). */
+    astrology: (houseSystem = 'whole-sign') => once(`astrology:${houseSystem}`,
+      () => calculateAstrology(birth.birthDate, hour, tz, lat, lon, { houseSystem }))(),
     vedic: once('vedic', () => calculateVedic(birth.birthDate, hour, tz, lat, lon)),
     acg: once('acg', () => calculateAstroCartography(birth.birthDate, hour, tz)),
-    woven: once('woven', () => wovenRows(data))
+    woven: (houseSystem = 'whole-sign') => once(`woven:${houseSystem}`, () => wovenRows(data, houseSystem))()
   };
   cache.set(current, data);
   return data;
@@ -122,42 +124,25 @@ export function balanceOf(astrology, { withAscendant = false } = {}) {
 }
 
 /**
- * House cusps for `system` ('whole-sign' | 'placidus').
+ * House cusps from natalengine 1.7's calculateAstrology(…, { houseSystem }).
+ * Pass the chart computed for `system` (data.astrology(system)). Near the
+ * poles Placidus has no solution and the engine falls back to Whole Sign;
+ * `fallbackReason` says so and `system` is what was actually drawn.
  *
- * natalengine 1.7 adds `astrology.houses`; this reads it in any of the
- * shapes it may take ({ cusps }, { [system]: { cusps } }, { wholeSign,
- * placidus }, cusps as numbers or { longitude }). Until then Whole Sign is
- * derived from the Rising sign here, and Placidus reports unavailable.
- *
- * @returns {{ system, cusps: number[], source: 'engine'|'local', fallbackFrom?: string } | null}
+ * @returns {{ system, requested, cusps: number[], fallbackReason?: string } | null}
  */
 export function housesFor(astrology, system, { anglesKnown = true } = {}) {
   if (!anglesKnown) return null;
   const h = astrology?.houses;
-  const camel = system === 'whole-sign' ? 'wholeSign' : system;
-  const pick = (node) => {
-    if (!node) return null;
-    const raw = Array.isArray(node) ? node : node.cusps;
-    if (!Array.isArray(raw) || raw.length < 12) return null;
-    const cusps = raw.slice(0, 12).map(c => (typeof c === 'number' ? c : c?.longitude ?? c?.cusp)).map(Number);
-    return cusps.every(Number.isFinite) ? cusps.map(norm) : null;
+  const cusps = (h?.cusps || []).slice(0, 12).map(c => Number(c?.longitude));
+  if (cusps.length < 12 || !cusps.every(Number.isFinite)) return null;
+  const drawn = h.system || system;
+  return {
+    system: drawn,
+    requested: system,
+    cusps: cusps.map(norm),
+    ...(drawn !== system ? { fallbackReason: h.fallbackReason || 'unavailable' } : {})
   };
-  if (h) {
-    const named = pick(h[system]) || pick(h[camel]);
-    if (named) return { system, cusps: named, source: 'engine' };
-    const sys = h.system && String(h.system).toLowerCase().replace(/[\s_]+/g, '-');
-    if (!sys || sys === system) {
-      const own = pick(h);
-      if (own) return { system, cusps: own, source: 'engine' };
-    }
-  }
-  const rising = astrology?.rising?.longitude;
-  if (rising == null) return null;
-  const start = signIndex(rising) * 30;
-  const cusps = Array.from({ length: 12 }, (_, i) => norm(start + i * 30));
-  return system === 'whole-sign'
-    ? { system, cusps, source: 'local' }
-    : { system: 'whole-sign', cusps, source: 'local', fallbackFrom: system };
 }
 
 /** 1–12: the house a longitude falls in, given 12 cusps. */
@@ -218,14 +203,16 @@ export function currentDasha(dasha, now = new Date()) {
 
 /**
  * One row per planet across the four reading systems:
- *   { key, name, glyph, tropical, sidereal, hd: { personality, design }, geneKey }
+ *   { key, name, glyph, tropical: { …, house }, sidereal, hd: { personality, design }, geneKey }
  * Earth has no astrology position of its own: it is the point opposite the
- * Sun (the Human Design Earth). The Ascendant has no gate.
+ * Sun (the Human Design Earth), placed in the houses like any planet. The
+ * Ascendant has no gate. Houses follow `houseSystem` when the angles are known.
  */
-export function wovenRows(data) {
+export function wovenRows(data, houseSystem = 'whole-sign') {
   const { chart } = data.current;
-  const astrology = data.astrology();
+  const astrology = data.astrology(houseSystem);
   const vedic = data.vedic();
+  const houses = housesFor(astrology, houseSystem, { anglesKnown: data.anglesKnown });
   const rows = [];
   for (const key of WOVEN_PLANETS) {
     if (key === 'ascendant' && !data.anglesKnown) continue;
@@ -237,7 +224,7 @@ export function wovenRows(data) {
       key,
       name: planetName(key),
       glyph: glyph(key),
-      tropical: tLon == null ? null : tropicalOf(tLon),
+      tropical: tLon == null ? null : { ...tropicalOf(tLon), house: houses && key !== 'ascendant' ? houseOf(tLon, houses.cusps) : null },
       sidereal: siderealForKey(vedic, key, tLon),
       hd: pAct ? {
         personality: { gate: pAct.gate, line: pAct.line },

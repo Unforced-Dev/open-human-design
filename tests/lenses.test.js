@@ -81,34 +81,53 @@ test('lens data is computed once per chart and cached', () => {
   assert.equal(a.woven(), a.woven());
 });
 
-test('houses: Whole Sign from the Rising sign until the engine sends its own', () => {
-  const astro = lensData(computeChart(PEOPLE[0])).astrology();
-  const ws = housesFor(astro, 'whole-sign');
-  assert.equal(ws.source, 'local');
-  assert.equal(ws.cusps[0], Math.floor(astro.rising.longitude / 30) * 30);
-  assert.equal(houseOf(astro.rising.longitude, ws.cusps), 1);
-  // Placidus without engine support says so instead of pretending.
-  const pl = housesFor(astro, 'placidus');
-  assert.equal(pl.system, 'whole-sign');
-  assert.equal(pl.fallbackFrom, 'placidus');
+test('houses: real Whole Sign and Placidus cusps from natalengine 1.7, and they differ', () => {
+  const data = lensData(computeChart(PEOPLE[0]));
+  const wsAstro = data.astrology('whole-sign'), plAstro = data.astrology('placidus');
+  const ws = housesFor(wsAstro, 'whole-sign'), pl = housesFor(plAstro, 'placidus');
+  assert.equal(ws.system, 'whole-sign');
+  assert.equal(pl.system, 'placidus');
+  assert.equal(pl.fallbackReason, undefined);
+  // Whole Sign: every cusp on a sign boundary, house 1 is the Rising sign.
+  for (const c of ws.cusps) assert.ok(Math.abs(c % 30) < 1e-9 || Math.abs(c % 30 - 30) < 1e-9, `cusp ${c}`);
+  assert.equal(houseOf(wsAstro.rising.longitude, ws.cusps), 1);
+  // Placidus: the 1st cusp is the Ascendant itself and the 10th the Midheaven.
+  assert.ok(diff(pl.cusps[0], plAstro.rising.longitude) < 1e-6);
+  assert.ok(diff(pl.cusps[9], plAstro.midheaven.longitude) < 1e-6);
+  assert.notDeepEqual(ws.cusps, pl.cusps);
+  // Our houseOf agrees with the engine's own planet.house in both systems.
+  for (const [astro, h] of [[wsAstro, ws], [plAstro, pl]]) {
+    for (const k of ['mercury', 'venus', 'mars', 'jupiter', 'saturn']) {
+      assert.equal(houseOf(astro.planets[k].longitude, h.cusps), astro.planets[k].house, `${h.system} ${k}`);
+    }
+  }
+  // Some planet changes house between the systems for at least one test person.
+  const moved = PEOPLE.some(b => {
+    const d = lensData(computeChart(b));
+    const w = d.woven('whole-sign'), p = d.woven('placidus');
+    return w.some((r, i) => r.tropical?.house !== p[i].tropical?.house);
+  });
+  assert.ok(moved, 'Placidus and Whole Sign put no planet in a different house for any test person');
+  // Signs don't depend on the house system.
+  assert.equal(wsAstro.sun.longitude, plAstro.sun.longitude);
 });
 
-test('houses: reads natalengine 1.7 houses in any of its likely shapes', () => {
-  const cusps = [10, 40, 70, 100, 130, 160, 190, 220, 250, 280, 310, 340];
-  const base = { rising: { longitude: 10 } };
-  const shapes = [
-    { cusps, system: 'placidus' },
-    { placidus: { cusps } },
-    { placidus: cusps.map(longitude => ({ longitude })) },
-    { 'whole-sign': { cusps: [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330] }, placidus: { cusps } }
-  ];
-  for (const houses of shapes) {
-    const h = housesFor({ ...base, houses }, 'placidus');
-    assert.equal(h.source, 'engine', JSON.stringify(houses).slice(0, 60));
-    assert.deepEqual(h.cusps, cusps);
-  }
-  // A Placidus set is not used for a Whole Sign request.
-  assert.equal(housesFor({ ...base, houses: { cusps, system: 'Placidus' } }, 'whole-sign').source, 'local');
+test('houses: Placidus near the pole falls back to Whole Sign and says why; no place → no houses', () => {
+  const polar = lensData(computeChart({ birthDate: '1990-06-15', birthTime: '14:30', timezone: 2, location: { lat: 78.22, lon: 15.65 } }));
+  const h = housesFor(polar.astrology('placidus'), 'placidus');
+  assert.equal(h.system, 'whole-sign');
+  assert.equal(h.requested, 'placidus');
+  assert.equal(h.fallbackReason, 'polar-latitude');
+  const noPlace = lensData(computeChart({ birthDate: '1990-06-15', birthTime: '14:30', timezone: -6 }));
+  assert.equal(housesFor(noPlace.astrology('placidus'), 'placidus'), null);
+});
+
+test('Woven: Earth sits opposite the Sun, in the opposite Whole Sign house', () => {
+  const rows = lensData(computeChart(PEOPLE[1])).woven('whole-sign');
+  const sun = rows.find(r => r.key === 'sun').tropical, earth = rows.find(r => r.key === 'earth').tropical;
+  assert.ok(Math.abs(diff(sun.longitude, earth.longitude) - 180) < 0.01);
+  assert.equal(earth.house, ((sun.house + 5) % 12) + 1);
+  assert.equal(rows.find(r => r.key === 'ascendant').tropical.house, null);
 });
 
 test('houseOf handles cusps that wrap past 0° Aries', () => {

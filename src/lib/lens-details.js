@@ -83,7 +83,7 @@ const ASPECT_PLAIN = {
 // ---------------------------------------------------------------------------
 
 function wovenDetail(key, ctx) {
-  const r = ctx.data.woven().find(x => x.key === key);
+  const r = ctx.data.woven(ctx.houseSystem).find(x => x.key === key);
   if (!r) return null;
   const t = r.tropical, s = r.sidereal, hd = r.hd, gk = r.geneKey;
   const astro = ctx.data.astrology();
@@ -98,7 +98,7 @@ function wovenDetail(key, ctx) {
     body: `
       ${para(PLANET_TEXT[key] || tp?.meaning || TROPICAL_EXTRA[key])}
       ${t ? section('Tropical', `
-        <div class="dp-row">${key === 'earth' ? `<span>${esc(t.symbol)} ${esc(t.sign)} ${esc(t.degree)}</span>` : dl('tplanet', key, `${esc(t.symbol)} ${esc(t.sign)} ${esc(t.degree)}`)}</div>
+        <div class="dp-row">${key === 'earth' ? `<span>${esc(t.symbol)} ${esc(t.sign)} ${esc(t.degree)}</span>` : dl('tplanet', key, `${esc(t.symbol)} ${esc(t.sign)} ${esc(t.degree)}`)}${t.house ? `<span class="dp-row-note">house ${t.house}</span>` : ''}</div>
         ${signTraits ? para(signTraits) : ''}`) : ''}
       ${s ? section('Sidereal', `
         <div class="dp-row">${dl('nakshatra', s.nakshatraNumber, `${esc(s.rashi)} (${esc(s.westernName)}) ${esc(s.degree)}`)}<span class="dp-row-note">${esc(s.nakshatra)} · pada ${esc(s.pada)}</span></div>`) : ''}
@@ -169,7 +169,7 @@ function sphereDetail(id, ctx) {
 
 function tropicalPlanetDetail(rawKey, ctx) {
   const key = rawKey === 'rising' ? 'ascendant' : rawKey;
-  const astro = ctx.data.astrology();
+  const astro = ctx.data.astrology(ctx.houseSystem);
   if (ANGLE_KEYS.includes(key) && !ctx.data.anglesKnown) return null;
   const p = tropicalPoint(astro, key);
   if (p?.longitude == null) return null;

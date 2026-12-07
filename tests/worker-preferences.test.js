@@ -17,8 +17,16 @@ const get = () => new Request('http://localhost/api/preferences');
 
 test('validatePreferences accepts the six lenses and both house systems, fills defaults', () => {
   const v = validatePreferences({ defaultLens: 'woven', houseSystem: 'placidus', contextLenses: { self: ['human_design', 'sidereal', 'sidereal'], connection: ['tropical'] } });
-  assert.deepEqual(v, { ok: true, value: { defaultLens: 'woven', houseSystem: 'placidus', contextLenses: { self: ['human_design', 'sidereal'], connection: ['tropical'] } } });
+  assert.deepEqual(v, { ok: true, value: { defaultLens: 'woven', houseSystem: 'placidus', contextLenses: { self: ['human_design', 'sidereal'], relationships: ['tropical'] } } });
   assert.deepEqual(validatePreferences({}).value, { defaultLens: 'human_design', houseSystem: 'whole-sign', contextLenses: {} });
+});
+
+test('validatePreferences reads legacy context names as the four shared contexts; the canonical name wins', () => {
+  const v = validatePreferences({ contextLenses: { transits: ['tropical'], team: ['gene_keys'], location: ['astrocartography'], me: ['woven'] } });
+  assert.deepEqual(v.value.contextLenses, { timing: ['tropical'], relationships: ['gene_keys'], places: ['astrocartography'], self: ['woven'] });
+  const both = validatePreferences({ contextLenses: { connection: ['tropical'], relationships: ['sidereal'] } });
+  assert.deepEqual(both.value.contextLenses, { relationships: ['sidereal'] });
+  assert.match(validatePreferences({ contextLenses: { work: ['woven'] } }).error, /self, timing, relationships, places/);
 });
 
 test('validatePreferences rejects unknown lenses, house systems and malformed contexts', () => {

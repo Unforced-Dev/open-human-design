@@ -138,7 +138,7 @@ export function wheelSvg({ points, aspects, asc, mc, cusps }) {
 }
 
 export function renderTropical(container, data, { prefs }) {
-  const astro = data.astrology();
+  const astro = data.astrology(prefs.houseSystem);
   const houses = housesFor(astro, prefs.houseSystem, { anglesKnown: data.anglesKnown });
   const points = TROPICAL_PLANETS.map(key => ({ key, p: tropicalPoint(astro, key) }))
     .filter(x => x.p?.longitude != null).map(x => ({ key: x.key, lon: x.p.longitude, p: x.p }));
@@ -160,8 +160,10 @@ export function renderTropical(container, data, { prefs }) {
     <div class="bal-row"><span class="bal-label">${esc(label)}</span>
       <span class="bal-track" aria-hidden="true"><span class="bal-fill" style="width:${Math.round(n / total * 100)}%"></span></span>
       <span class="bal-n">${n}</span></div>`;
-  const houseNote = !data.anglesKnown ? ''
-    : houses?.fallbackFrom ? `<p class="lens-note-inline">${esc(HOUSE_LABELS[houses.fallbackFrom])} houses arrive with the next engine update; showing Whole Sign for now.</p>` : '';
+  const houseNote = !houses?.fallbackReason ? ''
+    : `<p class="lens-note-inline">${houses.fallbackReason === 'polar-latitude'
+      ? `${esc(HOUSE_LABELS[houses.requested])} houses can't be drawn this close to the pole, so these are Whole Sign.`
+      : `${esc(HOUSE_LABELS[houses.requested])} houses couldn't be worked out for this chart, so these are Whole Sign.`}</p>`;
 
   container.innerHTML = `
     ${lensHead('Tropical', 'Western astrology: the planets against the twelve signs of the seasons.')}
@@ -194,7 +196,7 @@ export function renderTropical(container, data, { prefs }) {
                 ${houses ? '<span class="lr-house"></span>' : ''}
               </button>` : ''}
           </div>
-          ${houses ? '<p class="lens-foot">The last column is the house.</p>' : ''}
+          ${houses ? `<p class="lens-foot">The last column is the house (${esc(HOUSE_LABELS[houses.system])}).</p>` : ''}
         </div>
       </div>
     </div>

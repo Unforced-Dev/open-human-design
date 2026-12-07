@@ -12,8 +12,8 @@
  *     updatedAt: ISO string
  *   }
  *
- * Sync seam: a sync layer calls savePreferences(remote, { source: 'remote',
- * updatedAt: remote.updatedAt }) for what it pulls, and listens with
+ * Sync (src/lib/sync.js, signed-in only) calls savePreferences(remote,
+ * { source: 'remote', updatedAt }) for what it pulls, and listens with
  * onPreferencesChange((prefs, { source }) => …) to push local changes
  * (source 'local'). The UI never needs to know whether sync exists.
  */
@@ -36,6 +36,13 @@ export const HOUSE_LABELS = { 'whole-sign': 'Whole Sign', placidus: 'Placidus' }
 
 export const CONTEXTS = ['self', 'timing', 'relationships', 'places'];
 export const CONTEXT_LABELS = { self: 'Self', timing: 'Timing', relationships: 'Relationships', places: 'Places' };
+/** Older context names (same table as worker/preferences.js); the canonical name wins. */
+export const CONTEXT_ALIASES = {
+  me: 'self', natal: 'self', chart: 'self',
+  transits: 'timing', timeline: 'timing',
+  connection: 'relationships', compare: 'relationships', synastry: 'relationships', team: 'relationships',
+  place: 'places', location: 'places', travel: 'places'
+};
 
 export const DEFAULT_PREFERENCES = Object.freeze({
   defaultLens: 'human_design',
@@ -62,7 +69,10 @@ export function normalizePreferences(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const ctx = src.contextLenses && typeof src.contextLenses === 'object' ? src.contextLenses : {};
   const contextLenses = {};
-  for (const c of CONTEXTS) contextLenses[c] = cleanList(ctx[c], DEFAULT_PREFERENCES.contextLenses[c]);
+  for (const c of CONTEXTS) {
+    const alias = Object.keys(CONTEXT_ALIASES).find(a => CONTEXT_ALIASES[a] === c && Array.isArray(ctx[a]));
+    contextLenses[c] = cleanList(Array.isArray(ctx[c]) ? ctx[c] : alias ? ctx[alias] : undefined, DEFAULT_PREFERENCES.contextLenses[c]);
+  }
   const ts = typeof src.updatedAt === 'string' && !Number.isNaN(Date.parse(src.updatedAt)) ? src.updatedAt : null;
   return {
     defaultLens: isLens(src.defaultLens) ? src.defaultLens : DEFAULT_PREFERENCES.defaultLens,
@@ -94,7 +104,7 @@ export function getPreferences() {
  * per context ({ self: [...] } leaves the other contexts alone).
  * Returns the saved preferences.
  */
-export function savePreferences(partial = {}, { source = 'local', updatedAt = null } = {}) {
+export function savePreferences(partial = {}, { source = 'local', updatedAt = null, quiet = false } = {}) {
   const base = getPreferences();
   const merged = {
     ...base,
@@ -105,6 +115,7 @@ export function savePreferences(partial = {}, { source = 'local', updatedAt = nu
   next.updatedAt = updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : new Date().toISOString();
   cache = next;
   try { storage()?.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* private mode: keep in memory */ }
+  if (quiet) return structuredClone(next); // bookkeeping only (sync adopting the server's timestamp)
   for (const cb of listeners) {
     try { cb(structuredClone(next), { source }); } catch (err) { console.warn('preferences listener failed', err); }
   }
