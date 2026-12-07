@@ -17,6 +17,8 @@
  *          graph model from lib/transit-graph.js, so panel and graph agree.
  *   pair:  { a, b, nameA, nameB, comparison, model }   (see lib/pair.js)
  *   team:  { result, charts, names }
+ *   lens:  { data (lib/lenses.js lensData), chart, geneKeys, houseSystem, place? }
+ *          registered by lib/lens-details.js, inherits the chart kinds
  */
 
 import {
@@ -57,8 +59,8 @@ export function conditioningOf(comparison, nameA, nameB) {
   }));
 }
 
-const section = (label, html) => html ? `<div class="dp-section"><div class="dp-section-label">${label}</div>${html}</div>` : '';
-const para = (text, cls = 'dp-text') => text ? `<p class="${cls}">${esc(text)}</p>` : '';
+export const section = (label, html) => html ? `<div class="dp-section"><div class="dp-section-label">${label}</div>${html}</div>` : '';
+export const para = (text, cls = 'dp-text') => text ? `<p class="${cls}">${esc(text)}</p>` : '';
 const chips = (items) => items.length ? `<div class="dp-chips">${items.join('')}</div>` : '';
 const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 
@@ -78,7 +80,7 @@ const AUTHORITY_CENTER = {
 };
 
 const gateLabel = (g) => `Gate ${g}${GATES[g]?.name ? ` · ${esc(GATES[g].name)}` : ''}`;
-const gateLink = (g, cls = '') => dl('gate', g, gateLabel(g), cls);
+export const gateLink = (g, cls = '') => dl('gate', g, gateLabel(g), cls);
 const channelLink = (ch, cls = '') => dl('channel', channelKey(ch), `${esc(ch.name)} <span class="dl-sub">${ch.gates.join('–')}</span>`, cls);
 const centerLink = (key, cls = '') => dl('center', key, esc(centerName(key)), cls, `data-center="${esc(key)}"`);
 const circuitLink = (c) => c ? dl('circuit', c, `${esc(cap(c))} circuit`, `circuit-link ${esc(c)}`) : '';
@@ -867,6 +869,15 @@ const SCOPED = {
     center: teamCenter
   }
 };
+
+/**
+ * Add renderers for a scope (the lens views and the multi-lens Connection
+ * register theirs from lib/lens-details.js). `base` lets a scope inherit
+ * another's kinds, so links like gate:12 keep working inside it.
+ */
+export function addRenderers(scope, map, { base = null } = {}) {
+  SCOPED[scope] = { ...(base ? SCOPED[base] : {}), ...(SCOPED[scope] || {}), ...map };
+}
 
 /**
  * Render one item. `scope` is 'chart' | 'pair' | 'team' and picks the

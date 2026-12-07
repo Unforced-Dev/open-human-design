@@ -10,13 +10,14 @@ import { computeChart, sensitivityCheck } from './lib/chartdata.js';
 import { esc } from './lib/format.js';
 import { listPeople, getPerson, savePerson, deletePerson, birthFromPerson, getLastPersonId, setLastPersonId, enableSync, setAiAccess, getAiAccess, setSharedGuest } from './lib/people.js';
 import { syncAvailable, getSessionUser, requestMagicLink, signOut, startSync } from './lib/sync.js';
-import { paramsToBirth, birthToParams, shareUrl } from './lib/share.js';
+import { paramsToBirth, birthToParams, shareUrl, lensFromParams } from './lib/share.js';
 import { setupEntryView } from './views/entry.js';
 import { renderChartView, setupPanelTabs, rerenderBodygraph } from './views/chart.js';
 import { setupTransitView, renderTransits } from './views/transits.js';
 import { setupConnectionView, renderConnectionView, compareWithGuest, rerenderConnectionGraphs } from './views/connection.js';
 import { setupTeamView, renderTeamView } from './views/team.js';
 import { setupTimelineView } from './views/timeline.js';
+import { setupLenses, showChartLens, initialLens, getLens } from './views/lenses/index.js';
 import { initDetailPanel, closeDetail } from './detail-panel.js';
 import { nameToSave } from './lib/starthere.js';
 
@@ -54,11 +55,23 @@ function toggleTheme() {
 // ==========================================
 // Navigation
 // ==========================================
-const VIEWS = ['chart', 'transits', 'connection', 'team', 'timeline'];
+// Top-level views. Each has a <section id="<name>-view"> and a nav button
+// data-view="<name>"; onShow runs each time it opens, onHide when another
+// view opens. A new view (Wave 2's in-app guide) registers here and adds its
+// section and nav button — nothing else in navigation changes.
+const VIEW_HOOKS = {};
+function registerView(name, hooks = {}) { VIEW_HOOKS[name] = hooks; }
+const viewNames = () => Object.keys(VIEW_HOOKS);
+
+registerView('chart');
+registerView('transits', { onShow: () => renderTransits() });
+registerView('timeline', { onShow: () => timelineView?.activate(), onHide: () => timelineView?.deactivate() });
+registerView('connection', { onShow: () => renderConnectionView() });
+registerView('team', { onShow: () => renderTeamView() });
 
 function showView(view) {
   closeDetail(); // a panel belongs to the view it was opened from
-  if (view !== 'timeline') timelineView?.deactivate();
+  for (const v of viewNames()) if (v !== view) VIEW_HOOKS[v].onHide?.();
   if (!currentData && view !== 'chart') return;
   document.body.classList.toggle('timeline-active', view === 'timeline' && !!currentData);
 
@@ -70,7 +83,7 @@ function showView(view) {
     nav.scrollLeft = activeLink.offsetLeft - nav.offsetLeft - (nav.clientWidth - activeLink.offsetWidth) / 2;
   }
 
-  for (const v of VIEWS) {
+  for (const v of viewNames()) {
     document.getElementById(`${v}-view`).classList.add('hidden');
   }
   document.getElementById('birth-entry').classList.toggle('hidden', !!currentData);
@@ -78,11 +91,7 @@ function showView(view) {
   if (!currentData) return;
   document.getElementById(`${view}-view`).classList.remove('hidden');
 
-  // Per-view refresh on open
-  if (view === 'transits') renderTransits();
-  if (view === 'connection') renderConnectionView();
-  if (view === 'team') renderTeamView();
-  if (view === 'timeline') timelineView?.activate();
+  VIEW_HOOKS[view]?.onShow?.();
 }
 
 function setupNavigation() {
@@ -156,7 +165,7 @@ function setupPeopleSwitcher() {
     }
     if (value === '__current') return;
     const person = getPerson(value);
-    if (person) loadBirth(birthFromPerson(person), { save: false });
+    if (person) loadBirth(birthFromPerson(person), { save: false }); // keeps the lens on screen
   });
 }
 
@@ -208,7 +217,16 @@ function openEditPerson(birth) {
 // ==========================================
 // Chart loading
 // ==========================================
-function loadBirth(birth, { save = false } = {}) {
+/** Keep the address bar on the chart (and lens) on screen. */
+function writeUrl(birth, lens) {
+  history.replaceState(null, '', `${window.location.pathname}?${birthToParams(birth, { lens })}`);
+}
+
+/**
+ * Show a person. `lens` picks the lens to open on; without it the lens on
+ * screen stays (switching people keeps your place).
+ */
+function loadBirth(birth, { save = false, lens = getLens() } = {}) {
   let resolved = birth;
   if (save && birth.name) {
     // Storage can fail (private mode, quota, 50-profile cap) — the chart
@@ -226,14 +244,15 @@ function loadBirth(birth, { save = false } = {}) {
   currentData.sensitivity = resolved.timeUnknown ? null : sensitivityCheck(resolved, currentData.chart);
 
   if (resolved.id) setLastPersonId(resolved.id);
-  history.replaceState(null, '', `${window.location.pathname}?${birthToParams(resolved)}`);
+  writeUrl(resolved, lens);
 
   renderChartView(currentData, {
     // No optional chaining — a missing clipboard API must reject so the
     // button reports failure honestly instead of "copied".
-    onShare: () => navigator.clipboard.writeText(shareUrl(resolved)),
+    onShare: () => navigator.clipboard.writeText(shareUrl(resolved, { lens: getLens() })),
     onRename: () => openEditPerson(resolved)
   });
+  showChartLens(currentData, lens);
   renderPeopleSwitcher();
   showView('chart');
 }
@@ -351,6 +370,7 @@ function init() {
   setupTeamView();
   timelineView = setupTimelineView();
   setupPeopleSwitcher();
+  setupLenses({ onLensChange: (lens) => { if (currentData) writeUrl(currentData.birth, lens); } });
 
   document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
   setupSync();
@@ -360,7 +380,7 @@ function init() {
       let savedCount = Infinity; // storage unavailable: nothing to keep, so no stand-in name
       try { savedCount = listPeople().length; } catch { /* private mode */ }
       const name = savedPerson ? null : nameToSave(birth.name, savedCount);
-      loadBirth(name ? { ...birth, name } : birth, { save: !!name });
+      loadBirth(name ? { ...birth, name } : birth, { save: !!name, lens: initialLens(null) });
       if (pendingCompare) {
         pendingCompare = false;
         document.getElementById('entry-invite')?.classList.add('hidden');
@@ -383,7 +403,7 @@ function init() {
     const lastId = getLastPersonId();
     const me = lastId && getPerson(lastId);
     if (me) {
-      loadBirth(birthFromPerson(me), { save: false }); // returning visitor → straight to the compare
+      loadBirth(birthFromPerson(me), { save: false, lens: 'human_design' }); // returning visitor → straight to the compare
       showView('connection');
       compareWithGuest();
     } else {
@@ -405,9 +425,11 @@ function init() {
     const last = getLastPersonId() && getPerson(getLastPersonId());
     const params = new URLSearchParams(window.location.search);
     params.delete('view');
+    params.delete('lens');
     const own = last && birthToParams(birthFromPerson(last)).toString() === params.toString();
-    loadBirth(own ? birthFromPerson(last) : fromUrl, { save: false });
-    if (deepLinkView && VIEWS.includes(deepLinkView)) showView(deepLinkView);
+    // A link opens on its own lens; links without one (every older link) on Human Design.
+    loadBirth(own ? birthFromPerson(last) : fromUrl, { save: false, lens: lensFromParams(window.location.search) || 'human_design' });
+    if (deepLinkView && VIEW_HOOKS[deepLinkView]) showView(deepLinkView);
     // Shared-chart landing: someone opened a link to a chart that isn't
     // theirs — invite them to make their own (the viral loop).
     if (!getLastPersonId() && fromUrl.name) {
@@ -434,7 +456,7 @@ function init() {
   if (lastId) {
     const person = getPerson(lastId);
     if (person) {
-      loadBirth(birthFromPerson(person), { save: false });
+      loadBirth(birthFromPerson(person), { save: false, lens: initialLens(null) });
       return;
     }
   }

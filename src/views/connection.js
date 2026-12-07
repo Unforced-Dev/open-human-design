@@ -1,9 +1,15 @@
 /**
- * Connection view — how two designs interact. Person A is the current
- * chart; Person B comes from saved people or a quick manual entry.
+ * Connection view — how two people meet. Person A is the current chart;
+ * Person B comes from saved people or a quick manual entry. Three lenses on
+ * the same pair: Human Design (the combined bodygraph, default), Astrology
+ * Synastry and Gene Keys. The first lens follows the Relationships lens
+ * preference; every item opens the shared detail panel (pair scope).
  */
 
-import { compareHumanDesign, CHANNELS } from 'natalengine';
+import { compareHumanDesign, compareAstrology, compareGeneKeys, CHANNELS } from 'natalengine';
+import { lensData } from '../lib/lenses.js';
+import { lensForContext } from '../lib/preferences.js';
+import '../lib/lens-details.js'; // registers synastry / Gene Keys pair kinds
 import { renderBodygraph } from '../bodygraph.js';
 import { computeChart } from '../lib/chartdata.js';
 import { listPeople, birthFromPerson, getSharedGuest } from '../lib/people.js';
@@ -129,21 +135,55 @@ function compositePalette() {
 
 const CHANNEL_BY_NAME = Object.fromEntries(CHANNELS.map(ch => [ch.name, ch]));
 
+const CONN_LENSES = [['human_design', 'Human Design'], ['synastry', 'Astrology Synastry'], ['gene_keys', 'Gene Keys']];
+let connLens = null; // chosen this session; null = follow the Relationships preference
+
+function relationshipLens() {
+  const pref = lensForContext('relationships', ['human_design', 'tropical', 'sidereal', 'gene_keys'], 'human_design');
+  return pref === 'tropical' || pref === 'sidereal' ? 'synastry' : pref;
+}
+
 function renderConnectionContent(comparison, a, b, { keepPanel = false } = {}) {
   lastComparison = [comparison, a, b];
   const container = document.getElementById('connection-content');
   container.dataset.detailScope = 'pair';
   if (!keepPanel) closeDetail(); // a panel from the previous comparison would be stale
-  const cc = comparison.connectionChart;
   const nameA = a.birth.name || 'You';
   const nameB = b.birth.name || 'Person B';
+  const astroA = lensData(a).astrology(), astroB = lensData(b).astrology();
+  pairCtx = {
+    a, b, nameA, nameB, comparison, model: pairModel(a.chart, b.chart),
+    astro: compareAstrology(astroA, astroB),
+    gk: compareGeneKeys(a.geneKeys, b.geneKeys),
+    gkA: a.geneKeys, gkB: b.geneKeys
+  };
+  const lens = connLens || relationshipLens();
+
+  container.innerHTML = `
+    <div class="conn-lens-bar lens-switch" role="group" aria-label="Connection lens">
+      ${CONN_LENSES.map(([id, label]) => `<button type="button" data-conn-lens="${id}" class="${id === lens ? 'active' : ''}" aria-pressed="${id === lens}">${label}</button>`).join('')}
+    </div>
+    <div id="conn-lens-body"></div>`;
+  container.querySelectorAll('[data-conn-lens]').forEach(btn => btn.addEventListener('click', () => {
+    if (btn.dataset.connLens === lens) return;
+    connLens = btn.dataset.connLens;
+    renderConnectionContent(comparison, a, b);
+    container.querySelector(`[data-conn-lens="${connLens}"]`)?.focus();
+  }));
+  const body = container.querySelector('#conn-lens-body');
+  if (lens === 'synastry') { compositeApi = null; body.innerHTML = synastryBody(pairCtx); return; }
+  if (lens === 'gene_keys') { compositeApi = null; body.innerHTML = geneKeysBody(pairCtx); return; }
+  renderHumanDesign(body, comparison, a, b, { keepPanel });
+}
+
+function renderHumanDesign(container, comparison, a, b, { keepPanel = false } = {}) {
+  const { nameA, nameB } = pairCtx;
+  const cc = comparison.connectionChart;
   const ti = comparison.typeInteraction;
   const ad = comparison.authorityDynamic;
   const ph = comparison.profileHarmony;
   const br = comparison.bridging;
   const stats = comparison.stats || {};
-  const model = pairModel(a.chart, b.chart);
-  pairCtx = { a, b, nameA, nameB, comparison, model };
 
   const circuitBadge = (c) => c ? `<span class="circuit-badge ${esc(c)}">${esc(c)}</span>` : '';
 
@@ -261,4 +301,87 @@ function renderConnectionContent(comparison, a, b, { keepPanel = false } = {}) {
   renderBodygraph(container.querySelector('#conn-graph-a'), a.chart, { compact: true });
   renderBodygraph(container.querySelector('#conn-graph-b'), b.chart, { compact: true });
   if (keepPanel) refreshDetail('pair'); // re-pin the open item on the new graph
+}
+
+// ---------------------------------------------------------------------------
+// Astrology Synastry
+// ---------------------------------------------------------------------------
+
+const KEY_LINKS = [
+  ['sunMoon', 'Sun and Moon'], ['moonMoon', 'Moon and Moon'], ['venusMars', 'Venus and Mars'],
+  ['venusVenus', 'Venus and Venus'], ['sunSun', 'Sun and Sun'], ['moonVenus', 'Moon and Venus']
+];
+const cap = (x) => x ? x.charAt(0).toUpperCase() + x.slice(1) : '';
+const pName = (k) => ({ northNode: 'North Node', southNode: 'South Node' }[k] || cap(k));
+
+function synastryBody(ctx) {
+  const { astro, nameA, nameB } = ctx;
+  const list = astro.synastryAspects || [];
+  const indexOf = (x) => list.findIndex(y => y.planetA === x.planetA && y.planetB === x.planetB && y.aspect === x.aspect);
+  const keys = KEY_LINKS.map(([k, label]) => [astro.keyConnections?.[k], label]).filter(([x]) => x);
+  const sorted = list.map((x, i) => ({ x, i })).filter(({ x }) => x.nature === 'major').sort((p, q) => p.x.orb - q.x.orb).slice(0, 24);
+  const sum = astro.aspectSummary || {};
+  return `
+    <div class="conn-dynamic">
+      <div class="panel-title">Astrology Synastry</div>
+      <div class="conn-dynamic-sub">${esc(sum.harmonious ?? 0)} flowing · ${esc(sum.challenging ?? 0)} tense aspects between your planets</div>
+      <p>${esc(astro.summary)}</p>
+    </div>
+    ${keys.length ? `
+      <div class="panel-title" style="margin-top:22px">Key links</div>
+      ${keys.map(([x, label]) => `
+        <div class="conn-card syn-card ${x.harmony >= 0.5 ? 'soft' : 'hard'}" ${dt('synastry', indexOf(x))}>
+          <div class="conn-channel">${esc(label)} · ${esc(x.aspect)} <span class="conn-gates">${esc(nameA)}'s ${esc(pName(x.planetA))} in ${esc(x.signA)}, ${esc(nameB)}'s ${esc(pName(x.planetB))} in ${esc(x.signB)}</span></div>
+          <div class="conn-desc">${esc(x.meaning)}</div>
+        </div>`).join('')}` : ''}
+    ${astro.elementHarmony ? `
+      <div class="conn-card">
+        <div class="panel-title">Elements</div>
+        <p class="panel-intro">${esc(nameA)}: mostly ${esc(astro.elementHarmony.personA?.dominant)} · ${esc(nameB)}: mostly ${esc(astro.elementHarmony.personB?.dominant)} — ${esc(astro.elementHarmony.description)}</p>
+      </div>` : ''}
+    <div class="panel-title" style="margin-top:22px">Closest aspects</div>
+    <p class="panel-intro">${esc(nameA)}'s planet first, ${esc(nameB)}'s second; tighter orbs are felt more.</p>
+    <div class="lens-list">
+      ${sorted.map(({ x, i }) => `
+        <button type="button" class="lens-row aspect-row ${x.harmony >= 0.5 ? 'soft' : 'hard'}" ${dt('synastry', i)}>
+          <span class="lr-name">${esc(pName(x.planetA))} <span class="asp-sym" aria-hidden="true">${esc(x.symbol)}</span> ${esc(pName(x.planetB))}</span>
+          <span class="lr-val">${esc(x.aspect)} · ${esc(x.orb)}°</span>
+        </button>`).join('')}
+    </div>
+    <p class="lens-foot">Tropical positions. Without birth times the Moon may be a few degrees off.</p>`;
+}
+
+// ---------------------------------------------------------------------------
+// Gene Keys
+// ---------------------------------------------------------------------------
+
+function geneKeysBody(ctx) {
+  const { gk, nameA, nameB, gkA, gkB } = ctx;
+  const shared = gk.sharedKeys || [];
+  const partners = gk.complementaryPairs || [];
+  const align = [['activation', 'Activation', gk.activationAlignment], ['venus', 'Venus', gk.venusAlignment], ['pearl', 'Pearl', gk.pearlAlignment]];
+  const lw = (g) => g.activationSequence.lifeWork;
+  return `
+    <div class="conn-dynamic">
+      <div class="panel-title">Gene Keys</div>
+      <div class="conn-dynamic-sub">${esc(nameA)} · Life's Work ${esc(lw(gkA).keyLine)} ${esc(lw(gkA).gift)} — ${esc(nameB)} · Life's Work ${esc(lw(gkB).keyLine)} ${esc(lw(gkB).gift)}</div>
+      <p>${esc(gk.summary)}</p>
+    </div>
+    <div class="foundation-grid" style="margin-bottom:8px">
+      ${align.map(([id, label, al]) => al ? `
+        <div class="foundation-item foundation-clickable" ${dt('gkalign', id)}>
+          <div class="label">${esc(label)} Sequences</div>
+          <div class="detail">${esc(al.description)}</div>
+        </div>` : '').join('')}
+    </div>
+    <div class="panel-title" style="margin-top:22px">Shared keys</div>
+    ${shared.length ? `<div class="pills">${shared.map(x => dl('gkshared', x.key, `Key ${esc(x.key)} · ${esc(x.theme)}`, 'pill')).join('')}</div>`
+      : '<div class="conn-empty">No Gene Key appears in both of your profiles.</div>'}
+    <div class="panel-title" style="margin-top:22px">Programming partners</div>
+    <p class="panel-intro">Opposite keys on the wheel — one of you carries what completes the other.</p>
+    ${partners.length ? partners.map((x, i) => `
+      <div class="conn-card" ${dt('gkpartner', i)}>
+        <div class="conn-channel">Key ${esc(x.keyA)} ${esc(x.themeA)} ↔ Key ${esc(x.keyB)} ${esc(x.themeB)}</div>
+        <div class="conn-desc">${esc(x.growthPath)}</div>
+      </div>`).join('') : '<div class="conn-empty">No programming partner pairs between you.</div>'}`;
 }
