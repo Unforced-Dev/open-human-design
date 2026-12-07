@@ -12,6 +12,9 @@
  *     /authorize    → sign-in + consent pages (worker/oauth-ui.js)
  *     /api/auth/*   → better-auth (magic-link sessions for app + consent)
  *     /api/sync     → people sync (LWW deltas; session required)
+ *     /api/preferences → lens preferences (GET/PUT; session required)
+ *     /api/guide    → Open Beta AI chart guide (worker/guide.js; via haiku-gateway)
+ *     /api/guide-context.txt → the guide's plain-text grounding reference
  *     /*            → static SPA assets (Vite dist/, SPA fallback)
  *
  * See docs/PLATFORM.md.
@@ -21,6 +24,8 @@ import OAuthProvider from '@cloudflare/workers-oauth-provider';
 import { handleMcpRequest } from './mcp.js';
 import { createAuth, getSession } from './auth.js';
 import { handleSync } from './sync.js';
+import { handlePreferences } from './preferences.js';
+import { handleGuide, handleGuideContext } from './guide.js';
 import { handleAuthorize, verifyInterstitial } from './oauth-ui.js';
 import { handleOgImage, handleChartSvg, rewriteShareMeta } from './og.js';
 import { handleSeoPage, handleSitemap, handleRobots } from './seo.js';
@@ -47,11 +52,27 @@ function apiCors(request) {
   if (!origin || !API_ORIGINS.has(origin)) return {};
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Allow-Credentials': 'true',
     'Vary': 'Origin'
   };
+}
+
+/**
+ * CSRF guard for state-changing /api calls: JSON only (a cross-site form
+ * can't send it without a preflight) and no foreign Origin, on top of
+ * SameSite=Lax. Returns a refusal Response, or null to proceed.
+ */
+function jsonWriteGuard(request, url, cors) {
+  const origin = request.headers.get('Origin');
+  if (origin && origin !== url.origin && !API_ORIGINS.has(origin)) {
+    return Response.json({ error: 'bad origin' }, { status: 403 });
+  }
+  if ((request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() !== 'application/json') {
+    return withHeaders(Response.json({ error: 'expected application/json' }, { status: 415 }), cors);
+  }
+  return null;
 }
 
 function withHeaders(response, extra) {
@@ -93,16 +114,31 @@ const defaultHandler = {
         return withHeaders(await auth.handler(request), cors);
       }
 
+      if (pathname === '/api/guide-context.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
+        return withHeaders(handleGuideContext(), cors);
+      }
+
+      if (pathname === '/api/guide' && request.method === 'POST') {
+        const refused = jsonWriteGuard(request, url, cors);
+        if (refused) return refused;
+        return withHeaders(await handleGuide(request, env), cors);
+      }
+
+      if (pathname === '/api/preferences' && (request.method === 'GET' || request.method === 'PUT')) {
+        if (request.method === 'PUT') {
+          const refused = jsonWriteGuard(request, url, cors);
+          if (refused) return refused;
+        }
+        const session = await getSession(env, request);
+        if (!session) {
+          return withHeaders(Response.json({ error: 'unauthorized' }, { status: 401 }), cors);
+        }
+        return withHeaders(await handlePreferences(env, session, request), cors);
+      }
+
       if (pathname === '/api/sync' && request.method === 'POST') {
-        // CSRF: JSON only (a cross-site form can't send it without a
-        // preflight) and no foreign Origin, on top of SameSite=Lax.
-        const origin = request.headers.get('Origin');
-        if (origin && origin !== url.origin && !API_ORIGINS.has(origin)) {
-          return Response.json({ error: 'bad origin' }, { status: 403 });
-        }
-        if ((request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() !== 'application/json') {
-          return withHeaders(Response.json({ error: 'expected application/json' }, { status: 415 }), cors);
-        }
+        const refused = jsonWriteGuard(request, url, cors);
+        if (refused) return refused;
         const session = await getSession(env, request);
         if (!session) {
           return withHeaders(Response.json({ error: 'unauthorized' }, { status: 401 }), cors);

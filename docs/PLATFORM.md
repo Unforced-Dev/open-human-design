@@ -142,27 +142,29 @@ BirthInput = { birthDate, birthTime?, place? }        // place geocoded + tz-res
 > (`npx natalengine-mcp`) — and self-hosters can run their own Worker. One URL:
 > `openhumandesign.com/mcp`, OAuth from the first request.
 
-**The five compute tools** (deterministic math; metered at 1 unit each):
+**The compute tools** (deterministic math; metered at 1 unit each, and only when the call succeeds — a rejected birth date costs nothing):
 
 | Tool | Intent it answers | Metered |
 |---|---|---|
-| `compute_chart({birth, systems?, detail?})` | "What's the chart for someone born …?" — HD by default; `systems` adds `gene_keys` / `astrology` (multi-system from day one) | 1 unit |
-| `compare_charts({personA, personB})` | "How do these two people fit?" — typed connection channels + composite | 1 unit |
+| `compute_chart({birth, systems?, detail?, location?})` | "What's the chart for someone born …?" — lenses `human_design`, `gene_keys`, `tropical` (alias `astrology`), `sidereal` (alias `vedic`: Lahiri, nakshatra + pada, Vimshottari dashas), `astrocartography`, `woven` (one row per planet across lenses). No `systems` → the user's saved self lenses (`/api/preferences`), else HD | 1 unit |
+| `get_astrocartography({birth, locations?, orb?})` | "Where in the world do my lines run? What about Lisbon?" — MC/IC/ASC/DSC lines, up to 5 place reports | 1 unit |
+| `compare_charts({personA, personB, systems?})` | "How do these two people fit?" — HD typed connection channels + composite by default; `astrology` adds synastry, `gene_keys` shared keys + programming partners | 1 unit |
 | `get_transits({birth, date?})` | "What's the weather over this chart today?" | 1 unit |
 | `analyze_team({members[]})` | "How does this group work?" — Penta roles | 1 unit |
 | `get_descriptions({gates?, channels?, centers?})` | "Tell me more about Gate 34" — follow-up depth without recomputing | free |
 
-**Phase 4 adds three** (write scope explicit, off by default):
+**Personal tools** (OAuth; each needs its scope):
 
 | Tool | Intent |
 |---|---|
 | `list_people()` | "Who do I have saved?" — **ai_access-flagged rows only** |
 | `save_person({name, birth})` | "Remember my sister's chart" — the AI becomes a way to *build* your library |
 | `delete_person({person})` | Cleanup, with confirmation semantics |
+| `get_preferences()` | "Which lenses does this person like?" — default lens, lenses per context, house system (`charts:read`, free) |
 
 `get_chart("Mom")` is not a ninth tool — saved names slot into `BirthInput`, so
 `compute_chart`/`compare_charts`/`get_transits` all accept people by name once signed in.
-Eight tools total, five at launch. Ambiguous names return candidates instead of guessing.
+Ten tools on the personal connector (T-598, 2026-12). Ambiguous names return candidates instead of guessing.
 
 Three design rules with teeth:
 - **`ai_access` is enforced in the query**, not the prompt: MCP tools can only see rows
@@ -211,7 +213,7 @@ don't pretend. The ladder, stated plainly in the UI:
 | The app (charts, transits, connection, team) | ✅ unlimited forever | ✅ | ✅ |
 | Local saves (device) | ✅ unlimited | ✅ unlimited | ✅ unlimited |
 | Synced people | — | 10 | unlimited |
-| MCP/API chart-units | — | 50/mo | unlimited (fair use) |
+| MCP/API chart-units | — | 1,000/mo while we grow (`FREE_UNITS_PER_MONTH`, worker/limits.js — the consent page reads the same constant) | unlimited (fair use) |
 
 - **Metering counts chart-units, not raw calls.** Navigational/metadata tools are free
   (`list_people`, `get_descriptions`, search); only chart-computing tools cost 1 unit
@@ -306,3 +308,33 @@ vault storage wholesale and OpenHD becomes Parachute's first consumer showcase �
 that "your data, your agents, your tools" works for people who will never say the word
 "self-host." Until then, D1 is the boring, correct choice; nothing built now is thrown
 away (the Worker swaps its storage adapter; the tool contract never changes).
+
+## AI chart guide (Open Beta, T-598, 2026-12)
+
+`POST /api/guide` answers a visitor's question about their own chart inside the app. The
+Worker holds no model key: it computes the chart itself with natalengine (client-sent
+interpretations are ignored), writes a compact `[CHART CONTEXT]` block (< 6,000 chars;
+astrocartography curves and woven rows are trimmed first) in front of the first question,
+and calls the shared **haiku-gateway** server to server:
+
+```
+POST ${AI_GATEWAY_URL}/v1/chat     Authorization: Bearer ${AI_GATEWAY_KEY}   (no Origin)
+{ app: "openhd", client: "user:<id>" | "anon:<sha256(ip, ua)[:32]>", tier: "anon"|"beta"|"supporter", messages }
+→ { ok: true, answer, cached?, usage?, remaining?: { hour, day } }
+→ 429 { ok: false, error: "resting"|"rate_limited", message, retry_after_s? }   (passed through)
+```
+
+Tier: signed in with `entitlements.plan = 'supporter'` → supporter; any other account → beta;
+no session → anon. A burst brake (6 a minute per account, or per IP when signed out; `rateLimit` table) sits in front of
+the gateway's own budgets. `GET /api/guide-context.txt` is the grounding reference the
+gateway uses as the openhd system prompt (cross-system translation, honesty rules).
+
+Modes: `AI_GUIDE_MODE=mock` answers from the computed chart with no model (local/preview).
+Without `AI_GATEWAY_URL` + `AI_GATEWAY_KEY` and not in mock mode, the endpoint returns
+`503 not_configured` — production never serves mock text by accident.
+
+Lens preferences: `GET/PUT /api/preferences` (session) store `{ defaultLens, houseSystem,
+contextLenses, updatedAt }` in `user_preferences` (migration 0005, 4 KB cap; PUT merges by
+field, a field sent replaces that field whole). The MCP
+connector reads them: `compute_chart` without `systems` uses `contextLenses.self`, then
+`defaultLens`, then Human Design; `get_preferences` returns them.

@@ -24,7 +24,7 @@ import {
   calculateHumanDesign,
   calculateGeneKeys,
   calculateAstrology,
-  compareHumanDesign,
+  calculateAstroCartography,
   calculateHDTransits,
   analyzePenta,
   searchPlaces,
@@ -39,6 +39,30 @@ import {
   renderBodygraphSVG
 } from 'natalengine';
 import { tombstone } from './sync.js';
+import { FREE_UNITS_PER_MONTH } from './limits.js';
+import { readPreferences, selfLensesFrom } from './preferences.js';
+import {
+  MCP_SYSTEMS,
+  HOUSE_SYSTEMS,
+  normalizeSystems,
+  assertBirthFields,
+  birthHourOf,
+  computeLenses,
+  geneKeysSummary,
+  acgSummary,
+  acgLocation,
+  isNum,
+  isValidDate,
+  isSupportedYear,
+  DATE_HELP,
+  YEAR_HELP,
+  COMPARE_SYSTEMS,
+  hdConnection,
+  astroConnection,
+  gkConnection
+} from './lenses.js';
+
+export { FREE_UNITS_PER_MONTH };
 
 // ---------------------------------------------------------------------------
 // BirthInput resolution
@@ -49,8 +73,8 @@ const BIRTH_INPUT_SCHEMA = {
     {
       type: 'object',
       properties: {
-        birthDate: { type: 'string', description: 'YYYY-MM-DD (local date of birth)' },
-        birthTime: { type: 'string', description: 'HH:MM 24h local. Omit if unknown (noon is used and noted — minutes matter in Human Design).' },
+        birthDate: { type: 'string', description: 'YYYY-MM-DD (local date of birth). Must be a real calendar date.' },
+        birthTime: { type: 'string', description: 'HH:MM in 24-hour local time, e.g. "14:30" (not "2:30pm"). Omit if unknown (noon is used and noted — minutes matter in Human Design).' },
         place: { type: 'string', description: 'Birth place, e.g. "Boulder, Colorado". Geocoded server-side; the historical UTC offset at the birth moment is resolved automatically (handles DST and timezone history). Preferred over utcOffset.' },
         lat: { type: 'number', description: 'Latitude — only needed if place is not given' },
         lon: { type: 'number', description: 'Longitude — only needed if place is not given' },
@@ -131,13 +155,13 @@ async function resolveBirth(input, label = 'birth', ctx = null) {
   if (typeof input === 'string') {
     input = await lookupPerson(ctx, input);
   }
-  if (!input || typeof input !== 'object') throw new Error(`${label}: expected birth data or a saved person's name`);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(`${label}: expected birth data or a saved person's name`);
+  // Strict: an impossible date or a 12-hour time is an error the AI can
+  // fix, never a silent noon or a rolled-over date.
+  assertBirthFields(input, label);
   const { birthDate } = input;
-  if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
-    throw new Error(`${label}.birthDate must be YYYY-MM-DD`);
-  }
   const timeUnknown = !input.birthTime;
-  const birthTime = input.birthTime && /^\d{1,2}:\d{2}$/.test(input.birthTime) ? input.birthTime : '12:00';
+  const birthTime = timeUnknown ? '12:00' : input.birthTime;
 
   let utcOffset = typeof input.utcOffset === 'number' ? input.utcOffset : null;
   let placeNote = null;
@@ -161,13 +185,15 @@ async function resolveBirth(input, label = 'birth', ctx = null) {
     throw new Error(`${label}: provide either place (preferred) or utcOffset`);
   }
 
-  const [h, m] = birthTime.split(':').map(Number);
   return {
     birthDate,
     birthTime,
-    birthHour: h + (m || 0) / 60,
+    birthHour: birthHourOf(birthTime),
     timeUnknown,
     utcOffset,
+    // Coordinates for rising/lagna/houses: given, geocoded, or saved.
+    lat: input.lat ?? placeNote?.lat ?? null,
+    lon: input.lon ?? placeNote?.lon ?? null,
     placeNote,
     _savedName: input._savedName
   };
@@ -240,39 +266,6 @@ function hdSummary(chart, detail = 'summary') {
   return base;
 }
 
-function gkSummary(gk) {
-  const sphere = (s) => s ? { key: s.keyLine || s.key, shadow: s.shadow, gift: s.gift, siddhi: s.siddhi } : null;
-  return {
-    activationSequence: {
-      lifeWork: sphere(gk.activationSequence.lifeWork),
-      evolution: sphere(gk.activationSequence.evolution),
-      radiance: sphere(gk.activationSequence.radiance),
-      purpose: sphere(gk.activationSequence.purpose)
-    },
-    venusSequence: {
-      attraction: sphere(gk.venusSequence.attraction),
-      iq: sphere(gk.venusSequence.iq),
-      eq: sphere(gk.venusSequence.eq),
-      sq: sphere(gk.venusSequence.sq)
-    },
-    pearlSequence: {
-      vocation: sphere(gk.pearlSequence.vocation),
-      culture: sphere(gk.pearlSequence.culture),
-      pearl: sphere(gk.pearlSequence.pearl)
-    }
-  };
-}
-
-function astroSummary(a) {
-  return {
-    sun: a.sun?.sign?.name || a.sun?.sign,
-    moon: a.moon?.sign?.name || a.moon?.sign,
-    rising: a.rising?.sign?.name || a.rising?.sign || 'needs lat/lon',
-    planets: Object.fromEntries(Object.entries(a.planets || {}).map(([p, v]) =>
-      [p, `${v.sign?.name || v.sign} ${v.degree || ''}`.trim()]))
-  };
-}
-
 const json = (obj) => ({ content: [{ type: 'text', text: JSON.stringify(obj, null, 1) }] });
 const errText = (msg) => ({ content: [{ type: 'text', text: `Error: ${msg}` }], isError: true });
 
@@ -341,7 +334,7 @@ a{color:#b8763e}
 </style></head><body>
 <div id="w"><div id="ph" class="ph">Loading bodygraph…</div></div>
 <script>(function(){
-var w=document.getElementById('w'),done=false,aspect=1.134,lastH=0;
+var w=document.getElementById('w'),done=false,noteMode=false,aspect=1.134,lastH=0;
 // Height is COMPUTED from the chart aspect ratio x panel width (correct on the
 // first frame, no layout-timing race), floored so it can never collapse, and
 // written only to documentElement (claude.ai reads that from the DOM —
@@ -358,10 +351,17 @@ try{parent.postMessage({jsonrpc:'2.0',method:'ui/resize',params:{width:wd,height
 }catch(_){}}
 function pick(o,d){if(!o||d>8||typeof o!=='object')return null;
 if(typeof o.svg==='string'&&o.svg.indexOf('<svg')>=0)return{svg:o.svg,alt:o.alt};
+if(typeof o.panelNote==='string')return{note:o.panelNote};
 if(typeof o.svgUrl==='string')return{url:o.svgUrl,alt:o.alt};
 for(var k in o){var r=pick(o[k],d+1);if(r)return r;}return null;}
 function render(f){if(done||!f)return;done=true;
-if(f.svg){w.innerHTML=f.svg;
+if(f.note){noteMode=true;var p=document.getElementById('ph');if(p)p.textContent=f.note;
+document.documentElement.style.minHeight='0';document.body.style.minHeight='0';document.documentElement.style.height='auto';
+var nh=Math.ceil(w.getBoundingClientRect().height)||80;
+var nw=Math.ceil(window.innerWidth)||0;
+try{parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/size-changed',params:{width:nw,height:nh}},'*');}catch(_){}
+try{parent.postMessage({jsonrpc:'2.0',method:'ui/resize',params:{width:nw,height:nh}},'*');}catch(_){}}
+else if(f.svg){w.innerHTML=f.svg;
 var s=w.querySelector('svg');
 if(s){var vb=(s.getAttribute('viewBox')||'').split(' ').filter(function(x){return x;});
 if(vb.length>=4){var vw=parseFloat(vb[2]),vh=parseFloat(vb[3]);if(vw>0&&vh>0)aspect=vh/vw;}
@@ -373,7 +373,7 @@ img.onload=function(){w.innerHTML='';w.appendChild(img);requestAnimationFrame(ap
 img.onerror=function(){w.innerHTML='Open the <a href="'+f.url+'" target="_blank" rel="noopener">bodygraph</a>.';};
 img.src=f.url;}}
 window.addEventListener('message',function(e){try{render(pick(e.data,0));}catch(_){}});
-window.addEventListener('resize',function(){if(done)applyHeight();});
+window.addEventListener('resize',function(){if(done&&!noteMode)applyHeight();});
 try{parent.postMessage({jsonrpc:'2.0',id:1,method:'ui/initialize',params:{protocolVersion:'2026-01-26',capabilities:{},clientInfo:{name:'open-human-design',version:'0.4.0'}}},'*');
 parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*');}catch(_){}
 })();</script></body></html>`;
@@ -429,6 +429,39 @@ function birthMeta(b) {
   };
 }
 
+const LOCATION_SCHEMA = {
+  type: 'object',
+  description: 'A place, in decimal degrees: { "name": "Lisbon", "lat": 38.72, "lon": -9.14 }',
+  properties: {
+    name: { type: 'string', description: 'Label for the place (optional)' },
+    lat: { type: 'number', minimum: -90, maximum: 90 },
+    lon: { type: 'number', minimum: -180, maximum: 180 }
+  },
+  required: ['lat', 'lon']
+};
+
+/** Validated { lat, lon, name } or null when absent. */
+function checkLocation(l, label) {
+  if (l == null) return null;
+  if (typeof l !== 'object' || Array.isArray(l) || !isNum(l.lat, -90, 90) || !isNum(l.lon, -180, 180)) {
+    throw new Error(`${label} needs numeric lat (-90..90) and lon (-180..180) in decimal degrees`);
+  }
+  const name = typeof l.name === 'string' ? l.name.slice(0, 100) : null;
+  return { lat: l.lat, lon: l.lon, name };
+}
+
+const camel = (k) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+
+/** Saved lens preferences for a signed-in caller with charts:read, else null. */
+async function preferencesFor(ctx) {
+  if (!ctx?.userId || !ctx?.env?.DB || !hasScope(ctx, 'charts:read')) return null;
+  try {
+    return await readPreferences(ctx.env.DB, ctx.userId);
+  } catch {
+    return null; // a missing table (migration not applied) must not break charts
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Tools
 // ---------------------------------------------------------------------------
@@ -437,34 +470,59 @@ const TOOLS = [
   {
     name: 'compute_chart',
     _meta: { ui: { resourceUri: CHART_WIDGET_URI }, 'ui/resourceUri': CHART_WIDGET_URI },
-    description: 'Compute a chart and show the bodygraph. Human Design by default; add "gene_keys"/"astrology" to systems for those views. The bodygraph renders automatically as an inline visual panel (no action needed from you — do NOT also paste an image or SVG). The data comes back as JSON for you to interpret, plus an interactive-chart link you can offer. image defaults to "auto" (panel + link, ~zero extra tokens). Override only for non-visual clients: "svg" adds an SVG-artifact you must render verbatim, "png" adds a raster image block, "both" adds both, "none" is data + link only. Batches are cheap now — every chart gets its own free panel.',
+    description: 'Compute a person\'s chart through one or more lenses and show the bodygraph. Lenses (systems): "human_design" (type, authority, profile, centers, channels, variable), "gene_keys" (Shadow→Gift→Siddhi sequences), "tropical" (Western astrology; alias "astrology"), "sidereal" (Vedic/Jyotish, Lahiri ayanamsa: rashis, Moon nakshatra + pada, current and upcoming Vimshottari dashas; alias "vedic"), "astrocartography" (where each planet\'s MC/IC/ASC/DSC line falls; pass location for a report on one place), "woven" (one row per planet across all lenses). Omit systems to use the person\'s saved lens preferences (signed-in users; Human Design otherwise). Rising, lagna and houses need the birth place. The bodygraph renders automatically as an inline visual panel when Human Design, Gene Keys or woven are included (do NOT also paste an image or SVG). image defaults to "auto" (panel + link, ~zero extra tokens); "svg"/"png"/"both" add a fallback image for clients without panels, "none" is data + link only.',
     inputSchema: {
       type: 'object',
       properties: {
         birth: BIRTH_INPUT_SCHEMA,
         systems: {
           type: 'array',
-          items: { type: 'string', enum: ['human_design', 'gene_keys', 'astrology'] },
-          description: 'Default ["human_design"]'
+          items: { type: 'string', enum: MCP_SYSTEMS },
+          description: 'Lenses to compute. Default: the user\'s saved preferences, else ["human_design"].'
         },
-        detail: { type: 'string', enum: ['summary', 'full'], description: 'full adds per-planet color/tone/base substructure and gate keynotes' },
+        detail: { type: 'string', enum: ['summary', 'full'], description: 'full adds per-planet color/tone/base substructure and gate keynotes (Human Design)' },
+        location: LOCATION_SCHEMA,
         image: { type: 'string', enum: ['auto', 'none', 'svg', 'png', 'both'], description: 'How to surface the bodygraph. "auto" (default): rely on the inline visual panel (MCP App) + a text link — ~zero tokens, nothing for you to render. "svg"/"png"/"both": ALSO embed image bytes in the result for clients that lack panel support (svg = artifact markup you render verbatim; png = raster block). "none": data + link only. The panel renders regardless; these modes just add a fallback image.' }
       },
       required: ['birth']
     },
-    async handler({ birth, systems = ['human_design'], detail = 'summary', image = 'auto' }, ctx) {
+    async handler({ birth, systems, detail = 'summary', image = 'auto', location }, ctx) {
+      const prefs = await preferencesFor(ctx);
+      let source = 'requested';
+      if (systems == null) {
+        systems = selfLensesFrom(prefs);
+        source = prefs ? 'saved preferences' : 'default';
+      }
+      if (!Array.isArray(systems) || !systems.length) throw new Error(`systems must be a non-empty list of: ${MCP_SYSTEMS.join(', ')}`);
+      const bad = systems.filter(x => !MCP_SYSTEMS.includes(x));
+      if (bad.length) throw new Error(`Unknown system "${String(bad[0]).slice(0, 40)}". Use any of: ${MCP_SYSTEMS.join(', ')}.`);
+      const loc = checkLocation(location, 'location');
       const b = await resolveBirth(birth, 'birth', ctx);
-      const hd = calculateHumanDesign(b.birthDate, b.birthHour, b.utcOffset);
-      const out = { ...birthMeta(b) };
-      if (systems.includes('human_design')) out.humanDesign = hdSummary(hd, detail);
-      if (systems.includes('gene_keys')) out.geneKeys = gkSummary(calculateGeneKeys(hd));
-      if (systems.includes('astrology')) {
-        const lat = birth.lat ?? b.placeNote?.lat ?? null;
-        const lon = birth.lon ?? b.placeNote?.lon ?? null;
-        out.astrology = astroSummary(calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, lat, lon));
+      const wanted = normalizeSystems(systems);
+      const houseSystem = HOUSE_SYSTEMS.includes(prefs?.houseSystem) ? prefs.houseSystem : 'whole-sign';
+      const { hd, parts } = computeLenses(b, wanted.map(w => w.lens), { houseSystem, location: loc });
+
+      const out = { ...birthMeta(b), lenses: { used: wanted.map(w => w.lens), from: source } };
+      for (const { lens, key } of wanted) {
+        if (lens === 'human_design') out.humanDesign = hdSummary(hd, detail);
+        else out[camel(key)] = parts[lens];
+      }
+      if (loc && !wanted.some(w => w.lens === 'astrocartography')) {
+        out.location = acgLocation(calculateAstroCartography(b.birthDate, b.birthHour, b.utcOffset), loc, 2, b.timeUnknown);
       }
       const base = json(out);
       const links = chartLinks(b);
+      const showPanel = wanted.some(w => ['human_design', 'gene_keys', 'woven'].includes(w.lens));
+
+      if (!showPanel) {
+        // Astrology-only answers: no bodygraph; the panel says so instead of
+        // spinning on "Loading bodygraph…".
+        return {
+          content: [...base.content, { type: 'text', text: `Interactive chart: ${links.app}` }],
+          structuredContent: { panelNote: 'No bodygraph for this answer (astrology lenses only).' },
+          _meta: { ui: { resourceUri: CHART_WIDGET_URI } }
+        };
+      }
 
       // 'auto' = rely on the inline panel (zero-token); svg/png/both still
       // embed bytes for clients without MCP-Apps support. The panel data
@@ -493,48 +551,72 @@ const TOOLS = [
     }
   },
   {
+    name: 'get_astrocartography',
+    description: 'Astrocartography for a person: where on Earth each planet sat on an angle at birth (MC = career/visibility, IC = home/roots, ASC = self/presence, DSC = partners). Pass up to 5 locations for a report on each place: the lines within the orb, nearby parans (line crossings) and a one-line summary. Needs a reliable birth time (lines move ~15° of longitude per hour).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        birth: BIRTH_INPUT_SCHEMA,
+        locations: {
+          type: 'array',
+          maxItems: 5,
+          items: LOCATION_SCHEMA,
+          description: 'Places to report on (lat/lon in decimal degrees). Omit for the world-wide line summary only.'
+        },
+        orb: { type: 'number', minimum: 0.5, maximum: 10, description: 'How close a line must pass, in degrees (default 2)' }
+      },
+      required: ['birth']
+    },
+    async handler({ birth, locations = [], orb = 2 }, ctx) {
+      if (!Array.isArray(locations)) throw new Error('locations must be a list of { name?, lat, lon }');
+      if (locations.length > 5) throw new Error('locations: at most 5 places per call');
+      if (!isNum(orb, 0.5, 10)) throw new Error('orb must be a number of degrees from 0.5 to 10');
+      const places = locations.map((l, i) => checkLocation(l, `locations[${i}]`));
+      const b = await resolveBirth(birth, 'birth', ctx);
+      const acg = calculateAstroCartography(b.birthDate, b.birthHour, b.utcOffset);
+      return json({
+        ...birthMeta(b),
+        astrocartography: acgSummary(acg, { timeUnknown: b.timeUnknown }),
+        ...(places.length ? { locations: places.map(p => acgLocation(acg, p, orb, b.timeUnknown)) } : {})
+      });
+    }
+  },
+  {
     name: 'compare_charts',
-    description: 'Full Human Design connection analysis between two people: the type dynamic (gifts/challenge/how to make it work), how their authorities decide together, profile harmony, the four channel connections each tagged with its circuit — electromagnetic (attraction, each has half), companionship (both whole, common ground), compromise (one full/one half), dominance (one full/one empty) — the center-conditioning map (who steadily shapes whom), what they bridge into being together, composite type, and a summary.',
+    description: 'Connection analysis between two people. Human Design (default): the type dynamic (gifts/challenge/how to make it work), how their authorities decide together, profile harmony, the four channel connections each tagged with its circuit — electromagnetic (attraction, each has half), companionship (both whole, common ground), compromise (one full/one half), dominance (one full/one empty) — the center-conditioning map (who steadily shapes whom), what they bridge into being together, composite type, and a summary. Add "astrology" to systems for synastry (tightest cross-aspects, element harmony, key connections) and "gene_keys" for shared keys and programming-partner pairs.',
     inputSchema: {
       type: 'object',
       properties: {
         personA: BIRTH_INPUT_SCHEMA,
-        personB: BIRTH_INPUT_SCHEMA
+        personB: BIRTH_INPUT_SCHEMA,
+        systems: {
+          type: 'array',
+          items: { type: 'string', enum: COMPARE_SYSTEMS },
+          description: 'Default ["human_design"]. "tropical" is an alias of "astrology".'
+        }
       },
       required: ['personA', 'personB']
     },
-    async handler({ personA, personB }, ctx) {
+    async handler({ personA, personB, systems = ['human_design'] }, ctx) {
+      if (!Array.isArray(systems) || !systems.length) throw new Error(`systems must be a non-empty list of: ${COMPARE_SYSTEMS.join(', ')}`);
+      const bad = systems.filter(x => !COMPARE_SYSTEMS.includes(x));
+      if (bad.length) throw new Error(`Unknown system "${String(bad[0]).slice(0, 40)}" for compare_charts. Use any of: ${COMPARE_SYSTEMS.join(', ')}.`);
+      const lenses = new Set(normalizeSystems(systems).map(w => w.lens));
       const [a, b] = await Promise.all([resolveBirth(personA, 'personA', ctx), resolveBirth(personB, 'personB', ctx)]);
       const chartA = calculateHumanDesign(a.birthDate, a.birthHour, a.utcOffset);
       const chartB = calculateHumanDesign(b.birthDate, b.birthHour, b.utcOffset);
-      const cmp = compareHumanDesign(chartA, chartB);
-      const cc = cmp.connectionChart;
-      const connList = (items) => items.map(c => ({ channel: `${c.channel} (${c.gates.join('-')})`, circuit: c.circuit, meaning: c.description }));
-      const ti = cmp.typeInteraction || {}, ad = cmp.authorityDynamic || {}, ph = cmp.profileHarmony || {};
-      const conditioning = (cmp.centerDynamics || [])
-        .filter(c => /Conditions/.test(c.dynamic))
-        .map(c => ({
-          center: c.centerName,
-          direction: c.dynamic === 'A Conditions B' ? 'personA conditions personB'
-            : c.dynamic === 'B Conditions A' ? 'personB conditions personA' : c.dynamic,
-          note: c.description
-        }));
-      return json({
+      const out = {
         personA: { ...birthMeta(a), type: chartA.type.name, profile: chartA.profile.numbers, authority: chartA.authority.name },
-        personB: { ...birthMeta(b), type: chartB.type.name, profile: chartB.profile.numbers, authority: chartB.authority.name },
-        compositeType: cc.compositeType,
-        typeDynamic: ti.dynamic,
-        dynamic: { gifts: ti.gifts, challenge: ti.challenges, makeItWork: ti.tips },
-        decisionMaking: { authorities: `${ad.authorityA} + ${ad.authorityB}`, timing: ad.timing, note: ad.description },
-        profiles: { combo: `${ph.profileA} ${ph.nameA} + ${ph.profileB} ${ph.nameB}`, harmony: ph.harmony, note: ph.description },
-        electromagnetic: connList(cc.connections.electromagnetic),
-        companionship: connList(cc.connections.companionship),
-        compromise: connList(cc.connections.compromise),
-        dominance: connList(cc.connections.dominance),
-        centerConditioning: conditioning,
-        createTogether: cmp.bridging ? { note: cmp.bridging.description, channels: (cmp.bridging.bridgedChannels || []).map(x => `${x.channel} (${x.theme})`) } : undefined,
-        summary: cmp.summary
-      });
+        personB: { ...birthMeta(b), type: chartB.type.name, profile: chartB.profile.numbers, authority: chartB.authority.name }
+      };
+      if (lenses.has('human_design')) Object.assign(out, hdConnection(chartA, chartB));
+      if (lenses.has('tropical')) {
+        out.astrology = astroConnection(
+          calculateAstrology(a.birthDate, a.birthHour, a.utcOffset, a.lat, a.lon),
+          calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, b.lat, b.lon));
+      }
+      if (lenses.has('gene_keys')) out.geneKeys = gkConnection(calculateGeneKeys(chartA), calculateGeneKeys(chartB));
+      return json(out);
     }
   },
   {
@@ -551,7 +633,10 @@ const TOOLS = [
     async handler({ birth, date }, ctx) {
       const b = await resolveBirth(birth, 'birth', ctx);
       const chart = calculateHumanDesign(b.birthDate, b.birthHour, b.utcOffset);
-      const d = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : new Date().toISOString().split('T')[0];
+      if (date != null && (!isValidDate(date) || !isSupportedYear(date))) {
+        throw new Error(`date "${String(date).slice(0, 40)}" is not a valid transit date. ${DATE_HELP} ${YEAR_HELP}`);
+      }
+      const d = date || new Date().toISOString().split('T')[0];
       const t = calculateHDTransits(chart, d);
       return json({
         ...birthMeta(b),
@@ -582,9 +667,22 @@ const TOOLS = [
           minItems: 2,
           maxItems: 9,
           items: {
-            type: 'object',
-            properties: { name: { type: 'string' }, ...BIRTH_INPUT_SCHEMA.properties },
-            required: ['birthDate']
+            oneOf: [
+              {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', description: 'How to label this member in the result' },
+                  birthDate: { type: 'string', description: 'YYYY-MM-DD (local date of birth). Must be a real calendar date.' },
+                  birthTime: { type: 'string', description: 'HH:MM in 24-hour local time. Omit if unknown.' },
+                  place: { type: 'string', description: 'Birth place, geocoded server-side (preferred over utcOffset)' },
+                  lat: { type: 'number', description: 'Latitude — only if place is not given' },
+                  lon: { type: 'number', description: 'Longitude — only if place is not given' },
+                  utcOffset: { type: 'number', description: 'UTC offset in hours at the birth moment — only when place is unavailable' }
+                },
+                required: ['birthDate']
+              },
+              { type: 'string', description: 'A saved person\'s name (personal connector only)' }
+            ]
           }
         }
       },
@@ -592,6 +690,7 @@ const TOOLS = [
     },
     async handler({ members }, ctx) {
       if (!Array.isArray(members) || members.length < 2) throw new Error('members: need at least 2 people');
+      if (members.length > 9) throw new Error('members: at most 9 people');
       const resolved = await Promise.all(members.map((m, i) => resolveBirth(m, (typeof m === 'string' ? m : m.name) || `member ${i + 1}`, ctx)));
       const charts = resolved.map(b => calculateHumanDesign(b.birthDate, b.birthHour, b.utcOffset));
       const names = members.map((m, i) => (typeof m === 'string' ? m : m.name) || resolved[i]._savedName || `Person ${i + 1}`);
@@ -668,6 +767,18 @@ function wirePerson(r) {
 }
 
 const PERSONAL_TOOLS = [
+  {
+    name: 'get_preferences',
+    scope: 'charts:read',
+    description: 'The user\'s saved lens preferences from the Open Human Design app: their default lens, which lenses they like for each context (e.g. self, connection, team), and their house system. Use it to choose systems for compute_chart / compare_charts the way they would. compute_chart already uses the "self" lenses when you omit systems. Free (not metered).',
+    inputSchema: { type: 'object', properties: {} },
+    async handler(_args, ctx) {
+      const preferences = await readPreferences(ctx.env.DB, ctx.userId);
+      return json(preferences
+        ? { preferences, selfLenses: selfLensesFrom(preferences) }
+        : { preferences: null, note: 'No saved preferences yet; compute_chart defaults to Human Design. The user can set lenses in the app.' });
+    }
+  },
   {
     name: 'list_people',
     scope: 'charts:read',
@@ -780,25 +891,32 @@ const PERSONAL_TOOLS = [
 ];
 
 // ---------------------------------------------------------------------------
-// Metering — chart-units, free tier 50/month (docs/PLATFORM.md §pricing)
+// Metering — chart-units, free tier FREE_UNITS_PER_MONTH (worker/limits.js)
 // ---------------------------------------------------------------------------
 
-const METERED = new Set(['compute_chart', 'compare_charts', 'get_transits', 'analyze_team']);
-// Counting from day one (the usage data shapes future pricing), but the
-// ceiling is deliberately high while we grow — gating comes with payments.
-const FREE_UNITS_PER_MONTH = 1000;
+const METERED = new Set(['compute_chart', 'compare_charts', 'get_transits', 'analyze_team', 'get_astrocartography']);
 
-async function meterOrThrow(ctx) {
+/**
+ * Check the monthly allowance before a metered call. Returns the month to
+ * charge, or null for unlimited plans. Throws when the allowance is spent.
+ * The unit is recorded only after the call succeeds (recordUnit): a typo in
+ * a birth date costs nothing.
+ */
+async function checkAllowance(ctx) {
   const month = new Date().toISOString().slice(0, 7);
   const ent = await ctx.env.DB.prepare('SELECT plan FROM entitlements WHERE user_id = ?1')
     .bind(ctx.userId).first();
-  if (ent?.plan === 'supporter') return; // unlimited (fair use)
+  if (ent?.plan === 'supporter') return null; // unlimited (fair use)
 
   const row = await ctx.env.DB.prepare('SELECT units FROM usage WHERE user_id = ?1 AND month = ?2')
     .bind(ctx.userId, month).first();
   if ((row?.units || 0) >= FREE_UNITS_PER_MONTH) {
     throw new Error(`Monthly limit reached (${FREE_UNITS_PER_MONTH} chart computations). It resets at the start of next month. list_people and get_descriptions remain available.`);
   }
+  return month;
+}
+
+async function recordUnit(ctx, month) {
   await ctx.env.DB.prepare(`
     INSERT INTO usage (user_id, month, units) VALUES (?1, ?2, 1)
     ON CONFLICT (user_id, month) DO UPDATE SET units = units + 1
@@ -860,8 +978,13 @@ function buildServer(ctx) {
       return errText(`Unknown tool: ${request.params.name}`);
     }
     try {
-      if (personal && METERED.has(tool.name)) await meterOrThrow(ctx);
-      return await tool.handler(request.params.arguments || {}, ctx);
+      const month = personal && METERED.has(tool.name) ? await checkAllowance(ctx) : null;
+      const result = await tool.handler(request.params.arguments || {}, ctx);
+      if (month && !result?.isError) {
+        // The chart is computed; a failed usage write must not turn it into an error.
+        try { await recordUnit(ctx, month); } catch (e) { console.warn(`[mcp] usage not recorded: ${e.message}`); }
+      }
+      return result;
     } catch (err) {
       return errText(err.message || String(err));
     }
