@@ -41,13 +41,14 @@ Shareable links encode birth data in the URL — share deliberately.
 
 Open HD ships a remote MCP server — point Claude (Settings → Connectors → add
 `https://openhumandesign.com/mcp`), ChatGPT (developer mode), or Cursor at it and your
-AI can compute charts, compare two people, and check transits in conversation:
+AI can compute charts in five systems, compare two people, and check transits in conversation:
 
 > *"What's the Human Design chart for someone born June 15th 1990, 2:30pm in Boulder?"*
 
-Tools: `compute_chart` (Human Design / Gene Keys / astrology), `compare_charts`,
-`get_transits`, `analyze_team`, `get_descriptions`. No account needed — saved-people
-tools arrive with optional accounts (see `docs/PLATFORM.md`).
+Tools: `compute_chart` (Human Design, Gene Keys, tropical and sidereal/Vedic astrology,
+astrocartography, and a woven cross-lens map), `get_astrocartography`, `compare_charts`,
+`get_transits`, `analyze_team`, `get_descriptions`, plus saved-people tools and
+`get_preferences` with a free account (see `docs/PLATFORM.md`).
 
 ## Development
 

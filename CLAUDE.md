@@ -19,6 +19,8 @@ npx wrangler dev # Worker locally: SPA + /mcp (build first; migrate local D1 onc
                  #   npx wrangler d1 migrations apply open-human-design --local)
 node tests/mcp-connect-e2e.mjs http://localhost:8787 <wrangler.log>  # AI connect flow, SDK + Chrome
 node tests/security-probe.mjs http://localhost:8787 <wrangler.log>   # audit exploit replay (local only)
+node tests/guide-e2e.mjs http://127.0.0.1:8797 <wrangler.log> mock|live|unconfigured
+                 # guide + preferences + multi-lens MCP against wrangler dev (see its header)
 npx wrangler deploy  # Deploy to Cloudflare (needs wrangler login)
 ```
 
@@ -63,9 +65,13 @@ src/
 
 worker/
 ├── index.js           # Cloudflare Worker entry: /mcp → MCP server, /* → static assets
-└── mcp.js             # remote MCP: 5 one-shot tools (compute_chart, compare_charts,
-                       #   get_transits, analyze_team, get_descriptions), stateless
-                       #   streamable HTTP — see docs/PLATFORM.md for the design
+├── mcp.js             # remote MCP: compute_chart in 6 lenses, get_astrocartography,
+│                      #   compare_charts, get_transits, analyze_team, get_descriptions,
+│                      #   + personal tools; stateless streamable HTTP (docs/PLATFORM.md)
+├── lenses.js          # lens names/aliases, strict birth checks, compact per-system serializers
+├── guide.js           # POST /api/guide (Open Beta AI guide via haiku-gateway), /api/guide-context.txt
+├── preferences.js     # /api/preferences (lens prefs, D1 user_preferences, migration 0005)
+└── limits.js          # FREE_UNITS_PER_MONTH, shared by metering and the consent page
 ```
 
 Single-page app, 5 views (chart, transits, timeline, connection, team). State lives in main.js
