@@ -28,7 +28,10 @@ let astroContext = null; // { data, chart, geneKeys, houseSystem, transits } on 
 let lastTiming = JSON.stringify(getPreferences().contextLenses.timing);
 onPreferencesChange((prefs) => {
   const timing = JSON.stringify(prefs.contextLenses.timing);
-  if (timing !== lastTiming) { lastTiming = timing; transitLensChosen = false; }
+  if (timing === lastTiming) return;
+  lastTiming = timing;
+  transitLensChosen = false;
+  if (!document.getElementById('transits-view')?.classList.contains('hidden')) renderTransits();
 });
 
 registerScope('astro-transit', {

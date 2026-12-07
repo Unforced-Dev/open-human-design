@@ -82,6 +82,7 @@ test('every failure gets a calm message; limits and outages point to MCP', () =>
   assert.ok(guideError(503, { error: 'not_configured', message: "The Open Beta AI guide isn't connected on this server yet." }).mcp);
   assert.equal(guideError(400, { message: 'messages[0] is too long' }).mcp, false);
   assert.match(guideError(0, null).message, /Couldn't reach the guide/);
+  assert.deepEqual(guideError(-1, null), { message: 'The guide took too long to answer. Try again in a minute.', mcp: true });
   assert.match(guideError(502, null).message, /couldn't answer/);
 });
 

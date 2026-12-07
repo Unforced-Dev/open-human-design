@@ -12,7 +12,7 @@ import { getCurrentChart } from './chart.js';
 import { listPeople, getPerson, birthFromPerson } from '../lib/people.js';
 import { createPlaceSearch } from '../lib/placesearch.js';
 import { getPreferences, LENS_IDS, LENS_LABELS, isLens } from '../lib/preferences.js';
-import { guideRequest, starterPrompts, formatAnswer, guideError, MAX_QUESTION_CHARS } from '../lib/guide.js';
+import { guideRequest, starterPrompts, formatAnswer, guideError, cut, MAX_QUESTION_CHARS } from '../lib/guide.js';
 
 const API = import.meta.env.VITE_OHD_API_BASE; // undefined = static build, no server
 const hasServer = API !== undefined;
@@ -101,7 +101,7 @@ function comparePerson(current) {
 async function ask(question) {
   const current = getCurrentChart();
   if (!current || state.busy || !hasServer) return;
-  const q = question.slice(0, MAX_QUESTION_CHARS);
+  const q = cut(question, MAX_QUESTION_CHARS);
   state.messages.push({ role: 'user', content: q });
   state.busy = true;
   state.note = null;
@@ -122,12 +122,12 @@ async function ask(question) {
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(45000) // the Worker gives the gateway 30 s
+      signal: AbortSignal.timeout?.(45000) // the Worker gives the gateway 30 s
     });
     status = res.status;
     data = await res.json().catch(() => null);
-  } catch {
-    status = 0;
+  } catch (err) {
+    status = err?.name === 'TimeoutError' ? -1 : 0;
   }
   if (!state || state.id !== conversation) return; // a new person or conversation since we asked
   state.busy = false;

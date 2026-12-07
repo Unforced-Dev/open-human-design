@@ -18,7 +18,7 @@ export const MAX_ASSISTANT_CHARS = 4000;
 export const MAX_BODY_BYTES = 30 * 1024;
 
 /** Cut to at most `n` UTF-16 units without splitting a surrogate pair. */
-function cut(text, n) {
+export function cut(text, n) {
   let end = n;
   const c = text.charCodeAt(end - 1);
   if (c >= 0xd800 && c <= 0xdbff) end -= 1;
@@ -160,6 +160,7 @@ export function guideError(status, body) {
   }
   if (status === 503) return { message: server || "The guide isn't connected on this server yet.", mcp: true };
   if (status === 400 || status === 413) return { message: server || 'That question could not be sent. Try a shorter one.', mcp: false };
+  if (status === -1) return { message: 'The guide took too long to answer. Try again in a minute.', mcp: true };
   if (status === 0) return { message: "Couldn't reach the guide. Check your connection and try again.", mcp: false };
   return { message: server || "The guide couldn't answer just now. Try again in a minute.", mcp: false };
 }

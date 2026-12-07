@@ -83,6 +83,8 @@ export async function requestMagicLink(email) {
 }
 
 export async function signOut() {
+  setPrefsDirty(false); // an unpushed change belongs to this account, not the next one
+  clearTimeout(prefsTimer);
   try { await api('/api/auth/sign-out', { method: 'POST', body: '{}' }); } catch { /* best effort */ }
 }
 
