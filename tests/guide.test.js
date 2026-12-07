@@ -299,4 +299,6 @@ test('IPv6 callers share one brake per /64; IPv4 is per address', () => {
   assert.notEqual(ipBucket('2001:db8:abcd:12::1'), ipBucket('2001:db8:abcd:13::1'));
   assert.equal(ipBucket('203.0.113.7'), '203.0.113.7');
   assert.equal(ipBucket(null), 'unknown');
+  assert.equal(ipBucket('::ffff:203.0.113.7'), '203.0.113.7');
+  assert.notEqual(ipBucket('::ffff:203.0.113.7'), ipBucket('::ffff:203.0.113.8'));
 });

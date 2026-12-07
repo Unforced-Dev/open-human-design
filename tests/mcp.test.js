@@ -561,3 +561,12 @@ test('place reports carry the unknown-birth-time caution', async () => {
   const cc = await callTool('compute_chart', { birth: { birthDate: '1990-06-15', utcOffset: -6 }, location: { lat: 38.7, lon: -9.1 } });
   assert.match(cc.location.caution, /Birth time unknown/);
 });
+
+test('get_transits: a malformed or out-of-range date is an error, not today or a rollover', async () => {
+  for (const date of ['2024-13-45', '9999-12-31', '2024-02-30', 'tomorrow']) {
+    const r = await rpc('tools/call', { name: 'get_transits', arguments: { birth: SAM, date } });
+    assert.ok(r.isError, date);
+    assert.match(r.content[0].text, /not a valid transit date/);
+  }
+  assert.ok(!(await rpc('tools/call', { name: 'get_transits', arguments: { birth: SAM } })).isError, 'no date → today');
+});

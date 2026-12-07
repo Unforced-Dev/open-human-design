@@ -420,6 +420,8 @@ export async function clientIdFor(session, request) {
 /** IPv4 as is; IPv6 by its /64, since one household holds a whole /64. */
 export function ipBucket(ip) {
   if (!ip || !ip.includes(':')) return ip || 'unknown';
+  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return mapped[1];
   const [head, tail = ''] = ip.toLowerCase().split('::');
   const h = head ? head.split(':') : [];
   const t = tail ? tail.split(':') : [];

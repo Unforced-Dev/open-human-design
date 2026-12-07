@@ -52,6 +52,10 @@ import {
   acgSummary,
   acgLocation,
   isNum,
+  isValidDate,
+  isSupportedYear,
+  DATE_HELP,
+  YEAR_HELP,
   COMPARE_SYSTEMS,
   hdConnection,
   astroConnection,
@@ -629,7 +633,10 @@ const TOOLS = [
     async handler({ birth, date }, ctx) {
       const b = await resolveBirth(birth, 'birth', ctx);
       const chart = calculateHumanDesign(b.birthDate, b.birthHour, b.utcOffset);
-      const d = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : new Date().toISOString().split('T')[0];
+      if (date != null && (!isValidDate(date) || !isSupportedYear(date))) {
+        throw new Error(`date "${String(date).slice(0, 40)}" is not a valid transit date. ${DATE_HELP} ${YEAR_HELP}`);
+      }
+      const d = date || new Date().toISOString().split('T')[0];
       const t = calculateHDTransits(chart, d);
       return json({
         ...birthMeta(b),

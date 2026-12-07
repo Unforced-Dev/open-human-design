@@ -66,7 +66,9 @@ await new Promise(r => gw.listen(8798, '127.0.0.1', r));
 // --- helpers -------------------------------------------------------------------
 async function signIn(email) {
   const before = readFileSync(WLOG, 'utf8').length;
-  const r = await fetch(`${B}/api/auth/sign-in/magic-link`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, callbackURL: '/' }) });
+  const send = () => fetch(`${B}/api/auth/sign-in/magic-link`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, callbackURL: '/' }) });
+  let r = await send();
+  if (r.status === 429) { console.log('(sign-in rate limit from an earlier run: waiting 61 s)'); await sleep(61_000); r = await send(); }
   if (r.status !== 200) throw new Error(`magic link ${r.status}`);
   let mail;
   for (let i = 0; i < 40 && !mail; i++) {
