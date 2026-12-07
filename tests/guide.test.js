@@ -120,17 +120,24 @@ test('live mode sends the exact server-to-server haiku-gateway request', async (
   assert.equal(r.headers.get('cache-control'), 'no-store');
 });
 
-test('anon client id is stable per IP + user agent and never contains either', async () => {
+test('anon client id keys on IP bucket alone (UA rotation cannot reset gateway caps)', async () => {
   const ids = [];
-  for (const h of [{}, {}, { 'user-agent': 'other' }, { 'cf-connecting-ip': '198.51.100.1' }]) {
+  for (const h of [
+    { 'cf-connecting-ip': '203.0.113.55' },
+    { 'cf-connecting-ip': '203.0.113.55', 'user-agent': 'other' },
+    { 'cf-connecting-ip': '198.51.100.55' },
+    { 'cf-connecting-ip': '2001:db8:abcd:1::1' },
+    { 'cf-connecting-ip': '2001:db8:abcd:1::99', 'user-agent': 'bot-2' }
+  ]) {
     const gw = gateway();
     await handleGuide(guideReq({ birth: BIRTH, messages: ASK }, h), { ...LIVE }, { fetch: gw.fetch, getSession: noSession });
     ids.push(gw.calls[0].body.client);
   }
   assert.equal(ids[0], ids[1]);
   assert.notEqual(ids[0], ids[2]);
+  assert.equal(ids[3], ids[4]);
   assert.notEqual(ids[0], ids[3]);
-  assert.ok(ids.every(id => !id.includes('203.0.113.7') && !id.includes('test-agent')));
+  assert.ok(ids.every(id => !id.includes('203.0.113.7') && !id.includes('test-agent') && !id.includes('2001:db8')));
 });
 
 test('tiers: anonymous → anon, signed in → beta, supporter plan → supporter', async () => {
@@ -284,7 +291,7 @@ test('burst limit keys on the IP when signed out: rotating the user agent does n
     statuses.push(r.status);
   }
   assert.equal(statuses.at(-1), 429);
-  assert.equal(new Set(gw.calls.map(c => c.body.client)).size, GUIDE_BURST.max, 'the gateway still gets the contract\'s ip+ua client id');
+  assert.equal(new Set(gw.calls.map(c => c.body.client)).size, 1, 'rotating UA maps to the same IP-bucket gateway client id');
 });
 
 test('the 32 KB body cap counts bytes, not characters', async () => {

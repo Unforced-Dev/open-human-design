@@ -435,12 +435,11 @@ async function sha256Hex(s) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Opaque, stable id for the gateway: the account, or a hash of IP + UA. */
+/** Opaque, stable id for the gateway: the account, or a hash of IP bucket (IPv4 or IPv6 /64). */
 export async function clientIdFor(session, request) {
   if (session?.user?.id) return `user:${session.user.id}`;
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  const ua = request.headers.get('user-agent') || '';
-  return `anon:${(await sha256Hex(`${ip}\n${ua}`)).slice(0, 32)}`;
+  return `anon:${(await sha256Hex(ipBucket(ip))).slice(0, 32)}`;
 }
 
 /** IPv4 as is; IPv6 by its /64, since one household holds a whole /64. */
