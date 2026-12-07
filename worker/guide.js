@@ -26,6 +26,8 @@ import {
   HOUSE_SYSTEMS,
   isValidDate,
   isValidTime,
+  isSupportedYear,
+  YEAR_HELP,
   isNum,
   birthHourOf,
   computeLenses,
@@ -132,6 +134,7 @@ export function cleanName(s) {
 function checkGuideBirth(b, label) {
   if (!b || typeof b !== 'object' || Array.isArray(b)) return `${label} is required: { birthDate, birthTime, timezone, lat?, lon? }`;
   if (!isValidDate(b.birthDate)) return `${label}.birthDate is not a valid date. ${DATE_HELP}`;
+  if (!isSupportedYear(b.birthDate)) return `${label}.birthDate is out of range. ${YEAR_HELP}`;
   const timeUnknown = b.timeUnknown === true || b.birthTime == null || b.birthTime === '';
   if (!timeUnknown && !isValidTime(b.birthTime)) return `${label}.birthTime is not a valid time. ${TIME_HELP}`;
   if (!isNum(b.timezone, -14, 14)) return `${label}.timezone must be the UTC offset in hours at birth (e.g. -7, 5.5).`;
@@ -414,8 +417,18 @@ export async function clientIdFor(session, request) {
   return `anon:${(await sha256Hex(`${ip}\n${ua}`)).slice(0, 32)}`;
 }
 
+/** IPv4 as is; IPv6 by its /64, since one household holds a whole /64. */
+export function ipBucket(ip) {
+  if (!ip || !ip.includes(':')) return ip || 'unknown';
+  const [head, tail = ''] = ip.toLowerCase().split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  const full = ip.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
+  return full.slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
 async function ipKey(request) {
-  return (await sha256Hex(request.headers.get('cf-connecting-ip') || 'unknown')).slice(0, 32);
+  return (await sha256Hex(ipBucket(request.headers.get('cf-connecting-ip')))).slice(0, 32);
 }
 
 /** 'supporter' (paid plan) | 'beta' (any signed-in account) | 'anon'. */

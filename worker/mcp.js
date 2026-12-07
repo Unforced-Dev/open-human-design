@@ -330,7 +330,7 @@ a{color:#b8763e}
 </style></head><body>
 <div id="w"><div id="ph" class="ph">Loading bodygraph…</div></div>
 <script>(function(){
-var w=document.getElementById('w'),done=false,aspect=1.134,lastH=0;
+var w=document.getElementById('w'),done=false,noteMode=false,aspect=1.134,lastH=0;
 // Height is COMPUTED from the chart aspect ratio x panel width (correct on the
 // first frame, no layout-timing race), floored so it can never collapse, and
 // written only to documentElement (claude.ai reads that from the DOM —
@@ -351,10 +351,12 @@ if(typeof o.panelNote==='string')return{note:o.panelNote};
 if(typeof o.svgUrl==='string')return{url:o.svgUrl,alt:o.alt};
 for(var k in o){var r=pick(o[k],d+1);if(r)return r;}return null;}
 function render(f){if(done||!f)return;done=true;
-if(f.note){var p=document.getElementById('ph');if(p)p.textContent=f.note;
+if(f.note){noteMode=true;var p=document.getElementById('ph');if(p)p.textContent=f.note;
 document.documentElement.style.minHeight='0';document.body.style.minHeight='0';document.documentElement.style.height='auto';
 var nh=Math.ceil(w.getBoundingClientRect().height)||80;
-try{parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/size-changed',params:{width:Math.ceil(window.innerWidth)||0,height:nh}},'*');}catch(_){}}
+var nw=Math.ceil(window.innerWidth)||0;
+try{parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/size-changed',params:{width:nw,height:nh}},'*');}catch(_){}
+try{parent.postMessage({jsonrpc:'2.0',method:'ui/resize',params:{width:nw,height:nh}},'*');}catch(_){}}
 else if(f.svg){w.innerHTML=f.svg;
 var s=w.querySelector('svg');
 if(s){var vb=(s.getAttribute('viewBox')||'').split(' ').filter(function(x){return x;});
@@ -367,7 +369,7 @@ img.onload=function(){w.innerHTML='';w.appendChild(img);requestAnimationFrame(ap
 img.onerror=function(){w.innerHTML='Open the <a href="'+f.url+'" target="_blank" rel="noopener">bodygraph</a>.';};
 img.src=f.url;}}
 window.addEventListener('message',function(e){try{render(pick(e.data,0));}catch(_){}});
-window.addEventListener('resize',function(){if(done)applyHeight();});
+window.addEventListener('resize',function(){if(done&&!noteMode)applyHeight();});
 try{parent.postMessage({jsonrpc:'2.0',id:1,method:'ui/initialize',params:{protocolVersion:'2026-01-26',capabilities:{},clientInfo:{name:'open-human-design',version:'0.4.0'}}},'*');
 parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*');}catch(_){}
 })();</script></body></html>`;

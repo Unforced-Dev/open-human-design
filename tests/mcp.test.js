@@ -452,7 +452,8 @@ test('impossible dates and 12-hour times are errors with the expected format, no
     [{ birthDate: '1990-06-15', birthTime: '2:30pm', utcOffset: 0 }, /"2:30pm" is not a valid time.*24-hour HH:MM/],
     [{ birthDate: '1990-06-15', birthTime: '24:00', utcOffset: 0 }, /not a valid time/],
     [{ birthDate: '1990-6-15', utcOffset: 0 }, /YYYY-MM-DD/],
-    [{ birthDate: '1990-06-15', utcOffset: 20 }, /utcOffset/]
+    [{ birthDate: '1990-06-15', utcOffset: 20 }, /utcOffset/],
+    [{ birthDate: '9999-12-31', birthTime: '10:00', utcOffset: 0 }, /out of range.*1000 to 2500/]
   ]) {
     const r = await rpc('tools/call', { name: 'compute_chart', arguments: { birth } });
     assert.ok(r.isError, JSON.stringify(birth));

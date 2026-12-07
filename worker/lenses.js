@@ -65,6 +65,16 @@ export function isValidDate(s) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
+// Years the engine computes. Far-future dates cost seconds of CPU (the
+// solar-arc search slows away from J2000), so compute paths stop here.
+export const MIN_YEAR = 1000;
+export const MAX_YEAR = 2500;
+export const YEAR_HELP = `Charts are computed for years ${MIN_YEAR} to ${MAX_YEAR}.`;
+export const isSupportedYear = (s) => {
+  const y = Number(String(s).slice(0, 4));
+  return y >= MIN_YEAR && y <= MAX_YEAR;
+};
+
 /** 24-hour H:MM / HH:MM. */
 export function isValidTime(s) {
   return typeof s === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(s);
@@ -81,6 +91,7 @@ export function assertBirthFields(input, label = 'birth') {
   if (!isValidDate(input.birthDate)) {
     throw new Error(`${label}.birthDate "${String(input.birthDate ?? '').slice(0, 40)}" is not a valid date. ${DATE_HELP}`);
   }
+  if (!isSupportedYear(input.birthDate)) throw new Error(`${label}.birthDate ${input.birthDate} is out of range. ${YEAR_HELP}`);
   if (input.birthTime != null && input.birthTime !== '' && !isValidTime(input.birthTime)) {
     throw new Error(`${label}.birthTime "${String(input.birthTime).slice(0, 40)}" is not a valid time. ${TIME_HELP}`);
   }

@@ -10,6 +10,7 @@ import {
   handleGuide, handleGuideContext, buildGuideChartContext, validateGuideRequest,
   GUIDE_CONTEXT_TEXT, NOT_CONFIGURED_MESSAGE, GUIDE_DISCLAIMER, MAX_CONTEXT_CHARS, GUIDE_BURST
 } from '../worker/guide.js';
+import { ipBucket } from '../worker/guide.js';
 import { createD1 } from './d1-sqlite.mjs';
 
 const BIRTH = { birthDate: '1990-06-15', birthTime: '14:30', timeUnknown: false, timezone: -6, lat: 40.0, lon: -105.3, name: 'Sam' };
@@ -206,6 +207,7 @@ test('input validation: impossible dates, 12-hour times, turn and length caps, r
   const cases = [
     [{ birth: { ...BIRTH, birthDate: '2026-02-30' }, messages: ASK }, /birthDate is not a valid date/],
     [{ birth: { ...BIRTH, birthTime: '2:30pm' }, messages: ASK }, /24-hour HH:MM/],
+    [{ birth: { ...BIRTH, birthDate: '9999-12-31' }, messages: ASK }, /out of range/],
     [{ birth: { ...BIRTH, timezone: undefined }, messages: ASK }, /timezone/],
     [{ birth: { ...BIRTH, lat: 40, lon: undefined }, messages: ASK }, /both lat and lon/],
     [{ birth: BIRTH, compareBirth: { ...OTHER, birthDate: '1985-13-01' }, messages: ASK }, /compareBirth.birthDate/],
@@ -289,4 +291,12 @@ test('the 32 KB body cap counts bytes, not characters', async () => {
   const body = JSON.stringify({ birth: BIRTH, messages: ASK, pad: '界'.repeat(12000) }); // ~36 KB in UTF-8, 12k chars
   const r = await handleGuide(new Request('https://openhumandesign.com/api/guide', { method: 'POST', headers: { 'content-type': 'application/json' }, body }), { ...LIVE }, { fetch: gateway().fetch, getSession: noSession });
   assert.equal(r.status, 413);
+});
+
+test('IPv6 callers share one brake per /64; IPv4 is per address', () => {
+  assert.equal(ipBucket('2001:db8:abcd:12::1'), ipBucket('2001:0db8:abcd:0012:ffff:ffff:ffff:fffe'));
+  assert.equal(ipBucket('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.notEqual(ipBucket('2001:db8:abcd:12::1'), ipBucket('2001:db8:abcd:13::1'));
+  assert.equal(ipBucket('203.0.113.7'), '203.0.113.7');
+  assert.equal(ipBucket(null), 'unknown');
 });
