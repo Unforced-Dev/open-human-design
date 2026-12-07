@@ -99,7 +99,7 @@ export function setupLenses({ onLensChange } = {}) {
   // A change from elsewhere (sync, another control) re-renders what depends on it.
   onPreferencesChange((_prefs, { source }) => {
     if (!pop.hidden && source !== 'local') renderPrefs();
-    if (current && lens !== 'human_design') renderLens();
+    if (current && lens !== 'human_design' && !left) renderLens(); // off-screen: returnToLenses re-renders
   });
 }
 
@@ -142,6 +142,7 @@ function applyLens() {
   const view = document.getElementById('lens-view');
   if (lens !== 'astrocartography') closeAstrocartography();
   view.hidden = hd;
+  left = false; // drawn now; coming back to the chart screen needn't draw again
   if (hd) { view.innerHTML = ''; return; }
   renderLens();
 }

@@ -28,6 +28,10 @@ import {
   SIGNS, SIGN_GLYPHS, housesFor, houseOf, currentDasha
 } from './lenses.js';
 
+/** Points that need an exact birth time and place ('rising' is the engine's aspect key). */
+const ANGLE_KEYS = ['ascendant', 'rising', 'midheaven'];
+const touchesAngle = (a) => ANGLE_KEYS.includes(a.planet1) || ANGLE_KEYS.includes(a.planet2);
+
 const row = (label, value) => `<div class="dp-row"><span>${label}</span><span class="dp-row-note">${value}</span></div>`;
 const spectrum = (gk) => gk ? `<div class="gk-spectrum"><span class="gk-shadow">${esc(gk.shadow)}</span><span class="gk-arrow">→</span><span class="gk-gift">${esc(gk.gift)}</span><span class="gk-arrow">→</span><span class="gk-siddhi">${esc(gk.siddhi)}</span></div>` : '';
 const yearOf = (iso) => new Date(iso).getUTCFullYear();
@@ -162,17 +166,17 @@ function sphereDetail(id, ctx) {
 // Tropical
 // ---------------------------------------------------------------------------
 
-function tropicalPlanetDetail(key, ctx) {
+function tropicalPlanetDetail(rawKey, ctx) {
+  const key = rawKey === 'rising' ? 'ascendant' : rawKey;
   const astro = ctx.data.astrology();
-  if ((key === 'ascendant' || key === 'midheaven') && !ctx.data.anglesKnown) return null;
+  if (ANGLE_KEYS.includes(key) && !ctx.data.anglesKnown) return null;
   const p = tropicalPoint(astro, key);
   if (p?.longitude == null) return null;
   const i = signIndex(p.longitude);
   const houses = housesFor(astro, ctx.houseSystem, { anglesKnown: ctx.data.anglesKnown });
   const house = houses && key !== 'ascendant' ? houseOf(p.longitude, houses.cusps) : null;
-  const ANGLES = ['ascendant', 'rising', 'midheaven'];
   const aspects = (astro.aspects || []).filter(a => (a.planet1 === key || a.planet2 === key)
-    && (ctx.data.anglesKnown || (!ANGLES.includes(a.planet1) && !ANGLES.includes(a.planet2))));
+    && (ctx.data.anglesKnown || !touchesAngle(a)));
   const act = ctx.chart?.gates?.personality?.[key];
   return {
     label: 'Tropical',
@@ -196,7 +200,7 @@ export const aspectId = (a) => `${a.planet1}~${a.planet2}~${a.aspect}`;
 function aspectDetail(id, ctx) {
   const astro = ctx.data.astrology();
   const a = (astro.aspects || []).find(x => aspectId(x) === id);
-  if (!a) return null;
+  if (!a || (!ctx.data.anglesKnown && touchesAngle(a))) return null;
   return {
     label: 'Aspect',
     title: `${esc(planetName(a.planet1))} ${esc(a.symbol)} ${esc(planetName(a.planet2))}`,

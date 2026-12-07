@@ -73,7 +73,10 @@ export function renderWoven(container, data, { prefs }) {
     <div class="woven-tools">
       <span class="wt-label" id="wv-cols-label">Columns</span>
       <div class="lp-chips" role="group" aria-labelledby="wv-cols-label">
-        ${WOVEN_COLUMNS.map(c => `<button type="button" class="lp-chip ${cols.includes(c.id) ? 'on' : ''}" data-wv-col="${c.id}" aria-pressed="${cols.includes(c.id)}">${esc(c.label)}</button>`).join('')}
+        ${WOVEN_COLUMNS.map(c => {
+          const on = cols.includes(c.id), locked = on && cols.length <= 2; // a weave needs two lenses
+          return `<button type="button" class="lp-chip ${on ? 'on' : ''}" data-wv-col="${c.id}" aria-pressed="${on}" ${locked ? 'aria-disabled="true" title="Woven needs at least two lenses"' : ''}>${esc(c.label)}</button>`;
+        }).join('')}
       </div>
     </div>
 
@@ -96,10 +99,13 @@ export function renderWoven(container, data, { prefs }) {
   // A column chip edits the Self lenses; the preference listener re-renders.
   container.querySelectorAll('[data-wv-col]').forEach(b => b.addEventListener('click', () => {
     const id = b.dataset.wvCol;
-    const next = cols.includes(id) ? cols.filter(x => x !== id) : WEAVABLE.filter(x => x === id || cols.includes(x));
-    if (next.length < 2) return; // a weave needs two lenses
-    const others = getPreferences().contextLenses.self.filter(x => !WEAVABLE.includes(x));
-    savePreferences({ contextLenses: { self: [...WEAVABLE.filter(x => next.includes(x)), ...others] } });
+    const on = cols.includes(id);
+    if (on && cols.length <= 2) return; // a weave needs two lenses (the chip says so)
+    // Add or remove just this lens, keeping the person's own order. With fewer
+    // than two Self lenses all four show, so turning one off keeps the other three.
+    const self = getPreferences().contextLenses.self;
+    const base = self.filter(x => WEAVABLE.includes(x)).length >= 2 ? self : [...self, ...cols.filter(x => !self.includes(x))];
+    savePreferences({ contextLenses: { self: on ? base.filter(x => x !== id) : [...base, id] } });
     container.querySelector(`[data-wv-col="${id}"]`)?.focus();
   }));
 }

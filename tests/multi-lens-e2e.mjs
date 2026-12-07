@@ -162,7 +162,7 @@ for (const size of SIZES) {
       await page.click('[data-wv-col="tropical"]');
       expect(await page.locator('.wv-row .wv-sidereal').count() >= 13, 'sidereal column missing');
       const self = await page.evaluate(() => JSON.parse(localStorage.getItem('ohd-lens-prefs-v1')).contextLenses.self);
-      expect(self.join() === 'tropical,sidereal,human_design,gene_keys', `Self now ${self}`);
+      expect(self.join() === 'human_design,gene_keys,sidereal,tropical', `Self now ${self}`);
       await noErrors(page, 'Woven');
       await shot(page, `${tag}-2-woven`);
       const title = await opensDetail(page, 'button.wv-row', 'Woven row');
