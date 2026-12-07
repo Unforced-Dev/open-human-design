@@ -1,9 +1,16 @@
 /**
- * Connection view — how two designs interact. Person A is the current
- * chart; Person B comes from saved people or a quick manual entry.
+ * Connection view — how two people meet. Person A is the current chart;
+ * Person B comes from saved people or a quick manual entry. Three lenses on
+ * the same pair: Human Design (the combined bodygraph, default), Astrology
+ * Synastry and Gene Keys. The first lens follows the Relationships lens
+ * preference; every item opens the shared detail panel (pair scope).
  */
 
-import { compareHumanDesign, CHANNELS } from 'natalengine';
+import { compareHumanDesign, compareAstrology, compareGeneKeys, CHANNELS } from 'natalengine';
+import { lensData } from '../lib/lenses.js';
+import { lensForContext } from '../lib/preferences.js';
+import '../lib/lens-details.js'; // registers synastry / Gene Keys pair kinds
+import { synastryBody, geneKeysBody } from './connection-lenses.js';
 import { renderBodygraph } from '../bodygraph.js';
 import { computeChart } from '../lib/chartdata.js';
 import { listPeople, birthFromPerson, getSharedGuest } from '../lib/people.js';
@@ -129,21 +136,55 @@ function compositePalette() {
 
 const CHANNEL_BY_NAME = Object.fromEntries(CHANNELS.map(ch => [ch.name, ch]));
 
+const CONN_LENSES = [['human_design', 'Human Design'], ['synastry', 'Astrology Synastry'], ['gene_keys', 'Gene Keys']];
+let connLens = null; // chosen this session; null = follow the Relationships preference
+
+function relationshipLens() {
+  const pref = lensForContext('relationships', ['human_design', 'tropical', 'sidereal', 'gene_keys'], 'human_design');
+  return pref === 'tropical' || pref === 'sidereal' ? 'synastry' : pref;
+}
+
 function renderConnectionContent(comparison, a, b, { keepPanel = false } = {}) {
   lastComparison = [comparison, a, b];
   const container = document.getElementById('connection-content');
   container.dataset.detailScope = 'pair';
   if (!keepPanel) closeDetail(); // a panel from the previous comparison would be stale
-  const cc = comparison.connectionChart;
   const nameA = a.birth.name || 'You';
   const nameB = b.birth.name || 'Person B';
+  const astroA = lensData(a).astrology(), astroB = lensData(b).astrology();
+  pairCtx = {
+    a, b, nameA, nameB, comparison, model: pairModel(a.chart, b.chart),
+    astro: compareAstrology(astroA, astroB),
+    gk: compareGeneKeys(a.geneKeys, b.geneKeys),
+    gkA: a.geneKeys, gkB: b.geneKeys
+  };
+  const lens = connLens || relationshipLens();
+
+  container.innerHTML = `
+    <div class="conn-lens-bar lens-switch" role="group" aria-label="Connection lens">
+      ${CONN_LENSES.map(([id, label]) => `<button type="button" data-conn-lens="${id}" class="${id === lens ? 'active' : ''}" aria-pressed="${id === lens}">${label}</button>`).join('')}
+    </div>
+    <div id="conn-lens-body"></div>`;
+  container.querySelectorAll('[data-conn-lens]').forEach(btn => btn.addEventListener('click', () => {
+    if (btn.dataset.connLens === lens) return;
+    connLens = btn.dataset.connLens;
+    renderConnectionContent(comparison, a, b);
+    container.querySelector(`[data-conn-lens="${connLens}"]`)?.focus();
+  }));
+  const body = container.querySelector('#conn-lens-body');
+  if (lens === 'synastry') { compositeApi = null; body.innerHTML = synastryBody(pairCtx); return; }
+  if (lens === 'gene_keys') { compositeApi = null; body.innerHTML = geneKeysBody(pairCtx); return; }
+  renderHumanDesign(body, comparison, a, b, { keepPanel });
+}
+
+function renderHumanDesign(container, comparison, a, b, { keepPanel = false } = {}) {
+  const { nameA, nameB } = pairCtx;
+  const cc = comparison.connectionChart;
   const ti = comparison.typeInteraction;
   const ad = comparison.authorityDynamic;
   const ph = comparison.profileHarmony;
   const br = comparison.bridging;
   const stats = comparison.stats || {};
-  const model = pairModel(a.chart, b.chart);
-  pairCtx = { a, b, nameA, nameB, comparison, model };
 
   const circuitBadge = (c) => c ? `<span class="circuit-badge ${esc(c)}">${esc(c)}</span>` : '';
 

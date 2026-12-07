@@ -19,12 +19,19 @@ npx wrangler dev # Worker locally: SPA + /mcp (build first; migrate local D1 onc
                  #   npx wrangler d1 migrations apply open-human-design --local)
 node tests/mcp-connect-e2e.mjs http://localhost:8787 <wrangler.log>  # AI connect flow, SDK + Chrome
 node tests/security-probe.mjs http://localhost:8787 <wrangler.log>   # audit exploit replay (local only)
+node tests/guide-e2e.mjs http://127.0.0.1:8797 <wrangler.log> mock|live|unconfigured
+                 # guide + preferences + multi-lens MCP against wrangler dev (see its header)
+node tests/beta-e2e.mjs http://127.0.0.1:8797 <wrangler.log> [http://127.0.0.1:8796]
+                 # browser: houses, Astrology transits, Ask your chart, preference sync
+E2E_URL=http://127.0.0.1:8797 node tests/multi-lens-e2e.mjs  # browser: six lenses + Connection
 npx wrangler deploy  # Deploy to Cloudflare (needs wrangler login)
 ```
 
 ## Setup & hosting
 
-`natalengine` comes from npm (`^1.3.0`). For engine development, clone
+`natalengine` 1.7.0 comes from `github:Unforced-Dev/natalengine#multi-system-170` until it is
+published to npm; then swap `package.json` back to `^1.7.0`. Install with
+`npm install --ignore-scripts` (wrangler's optional `sharp` build fails on arm64). For engine development, clone
 [Unforced-Dev/natal-engine](https://github.com/Unforced-Dev/natalengine) as a sibling and
 `npm link`/`file:` it temporarily — but published versions are the default.
 
@@ -47,7 +54,15 @@ src/
 │   ├── chartdata.js   # computeChart + birth-time sensitivityCheck (±15min diff)
 │   ├── location.js    # re-exports natalengine timezone module (Open-Meteo + Intl IANA history)
 │   ├── people.js      # saved people, backed by natalengine profile storage (interop)
-│   ├── share.js       # birth data ↔ URL params (shareable chart links, ?view= deep links)
+│   ├── share.js       # birth data ↔ URL params (shareable chart links, ?view= and &lens= deep links)
+│   ├── preferences.js # lens preferences (ohd-lens-prefs-v1): default lens, house system,
+│   │                  #   lenses per context (self, timing, relationships, places)
+│   ├── sync.js        # signed-in sync: people via /api/sync, lens preferences via /api/preferences
+│   ├── guide.js       # Ask your chart, pure half: starter questions, request body, safe answer HTML
+│   ├── lenses.js      # lens data per chart (astrology per house system, vedic, astrocartography,
+│   │                  #   Woven rows, astrology transits), cached
+│   ├── lens-details.js # detail-panel kinds for the lenses and Connection's Synastry / Gene Keys
+│   ├── worldmap.js    # Natural Earth 110m land outline for the map
 │   ├── details.js     # pure panel renderers per scope (chart, pair, team); transit-aware
 │   ├── glossary.js    # original interpretive text used by the panel
 │   ├── pair.js        # two-chart model shared by the combined bodygraph and the panel
@@ -56,20 +71,30 @@ src/
 └── views/
     ├── entry.js       # birth form: place autocomplete, tz chip, manual-offset fallback
     ├── chart.js       # bodygraph + foundation + tabs (Centers/Channels/Gates/Planets/Variable/Cross)
-    ├── transits.js    # transit overlay graph + completions
+    ├── transits.js    # Transits: Human Design overlay graph, or Astrology (outer ring + aspects)
+    ├── guide.js       # Ask your chart (Open Beta): POST /api/guide, MCP companion card
     ├── timeline.js    # bridge from the Timeline feature to the app (chart, graph, panel)
-    ├── connection.js  # two-person comparison (saved people or manual)
+    ├── lenses/        # chart-screen lenses: index.js (lens bar, Lenses popover), woven, genekeys,
+    │                  #   tropical (natal wheel), sidereal (dashas), astrocartography (map + places)
+    ├── connection.js  # two-person comparison: Human Design, Astrology Synastry, Gene Keys
+    ├── connection-lenses.js # pure Synastry / Gene Keys templates
     └── team.js        # penta/group analysis
 
 worker/
 ├── index.js           # Cloudflare Worker entry: /mcp → MCP server, /* → static assets
-└── mcp.js             # remote MCP: 5 one-shot tools (compute_chart, compare_charts,
-                       #   get_transits, analyze_team, get_descriptions), stateless
-                       #   streamable HTTP — see docs/PLATFORM.md for the design
+├── mcp.js             # remote MCP: compute_chart in 6 lenses (+ houseSystem), get_astrocartography,
+│                      #   compare_charts, get_transits (human_design | tropical), analyze_team, get_descriptions,
+│                      #   + personal tools; stateless streamable HTTP (docs/PLATFORM.md)
+├── lenses.js          # lens names/aliases, strict birth checks, compact per-system serializers
+├── guide.js           # POST /api/guide (Open Beta AI guide via haiku-gateway), /api/guide-context.txt
+├── preferences.js     # /api/preferences (lens prefs, D1 user_preferences, migration 0005)
+└── limits.js          # FREE_UNITS_PER_MONTH, shared by metering and the consent page
 ```
 
-Single-page app, 5 views (chart, transits, timeline, connection, team). State lives in main.js
-(`currentData`); views read it via `chart.js#getCurrentChart()`.
+Single-page app, 6 views (chart, transits, timeline, connection, team, guide = "Ask"), registered with
+`registerView` in main.js. State lives in main.js (`currentData`); views read it via
+`chart.js#getCurrentChart()`. The chart view has six lenses (Human Design, Woven, Gene Keys,
+Tropical, Sidereal, Astrocartography); links without `&lens=` open on Human Design.
 
 ## Key conventions
 
@@ -87,7 +112,8 @@ Single-page app, 5 views (chart, transits, timeline, connection, team). State li
 
 ## Dependencies
 
-- `natalengine` (npm `^1.3.0`) — all calculation (incl. pure SVG renderers); audited against 5 reference charts
+- `natalengine` (1.7.0, GitHub ref until on npm) — all calculation (incl. pure SVG renderers, Whole Sign and
+  Placidus houses, astrology transits, the woven profile); audited against 5 reference charts
 - `vite` — build; `playwright-core` — e2e (drives system Chrome)
 
 ## Design System

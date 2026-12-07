@@ -189,8 +189,9 @@ directory real estate. **Be in every one.**
 
 1. Be in every directory (above).
 2. **Answer-engine-optimize the README** — clear, structured, citation-ready prose; agents read
-   it to decide whether to call your tools (`compute_chart`, `compare_charts`, `get_transits`,
-   `analyze_team`, `list_people`, `save_person`, `get_descriptions`, `delete_person`).
+   it to decide whether to call your tools (`compute_chart`, `get_astrocartography`, `compare_charts`,
+   `get_transits`, `analyze_team`, `list_people`, `save_person`, `get_descriptions`, `delete_person`,
+   `get_preferences`).
 3. **Programmatic SEO** — a docs page per tool targeting "[tool name] for AI agents."
 
 ### Novelty-PR framing

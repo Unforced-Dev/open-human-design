@@ -128,7 +128,7 @@ transport = new StreamableHTTPClientTransport(mcpUrl, { authProvider: provider }
 client = new Client({ name: 'connect-e2e', version: '0' });
 await client.connect(transport);
 const { tools } = await client.listTools();
-check('tools/list: 8 tools incl. the personal ones', tools.length === 8 && ['list_people', 'save_person', 'delete_person'].every(n => tools.some(t => t.name === n)),
+check('tools/list: 10 tools incl. the personal ones and get_preferences', tools.length === 10 && ['list_people', 'save_person', 'delete_person', 'get_preferences', 'get_astrocartography'].every(n => tools.some(t => t.name === n)),
   tools.map(t => t.name).join(','));
 const save = await client.callTool({ name: 'save_person', arguments: { name: 'E2E Mom', birth: { birthDate: '1962-04-11', birthTime: '08:15', utcOffset: -7 } } });
 check('save_person works with the write scope', !save.isError, save.content?.[0]?.text?.slice(0, 160));

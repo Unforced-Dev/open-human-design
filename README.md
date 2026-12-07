@@ -16,7 +16,10 @@ for free, calculated precisely, in an interface designed to be calm rather than 
 - **Planetary activations** — all 26, with line/color/tone/base substructure
 - **Incarnation Cross** — canonical naming with the gates quartet, plus the Gene Keys
   activation sequence
-- **Transits** — any date overlaid on your chart, with channel completions
+- **Transits** — any date overlaid on your chart, with channel completions; or the Astrology
+  lens: the sky as an outer ring on your natal wheel, with transit aspects and the houses they cross
+- **Ask your chart (Open Beta)** — plain answers from your own placements, through the lenses you
+  pick; or connect your own Claude or ChatGPT over MCP for free
 - **Transit timeline** — explore gate, channel and center activation intervals, with calendar ranges and an interactive bodygraph; see [the timeline guide](docs/transit-timeline.md)
 - **Connection charts** — electromagnetic / companionship / compromise / dominance between two people
 - **Team analysis** — Penta roles and group dynamics
@@ -41,13 +44,14 @@ Shareable links encode birth data in the URL — share deliberately.
 
 Open HD ships a remote MCP server — point Claude (Settings → Connectors → add
 `https://openhumandesign.com/mcp`), ChatGPT (developer mode), or Cursor at it and your
-AI can compute charts, compare two people, and check transits in conversation:
+AI can compute charts in five systems, compare two people, and check transits in conversation:
 
 > *"What's the Human Design chart for someone born June 15th 1990, 2:30pm in Boulder?"*
 
-Tools: `compute_chart` (Human Design / Gene Keys / astrology), `compare_charts`,
-`get_transits`, `analyze_team`, `get_descriptions`. No account needed — saved-people
-tools arrive with optional accounts (see `docs/PLATFORM.md`).
+Tools: `compute_chart` (Human Design, Gene Keys, tropical astrology with Whole Sign or Placidus
+houses, sidereal/Vedic astrology, astrocartography, and a woven cross-lens map),
+`get_astrocartography`, `compare_charts`, `get_transits` (Human Design and astrology), `analyze_team`, `get_descriptions`, plus saved-people tools and
+`get_preferences` with a free account (see `docs/PLATFORM.md`).
 
 ## Development
 

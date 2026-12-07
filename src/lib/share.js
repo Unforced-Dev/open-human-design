@@ -5,7 +5,7 @@
  * shared, or opened directly:
  *
  *   ?d=1990-06-15&t=14:30&tz=-6&n=Alex&place=Denver,+Colorado,+United+States
- *    &lat=39.7392&lon=-104.9847&iana=America/Denver
+ *    &lat=39.7392&lon=-104.9847&iana=America/Denver&lens=tropical
  *
  * Only `d` is required; everything else has sensible fallbacks.
  */
@@ -17,7 +17,10 @@
  */
 export const SELF_NAME = 'Me';
 
-export function birthToParams(birth) {
+/** Lenses a link may open on (`&lens=`). Human Design is the default and never written. */
+const LINK_LENSES = ['woven', 'gene_keys', 'tropical', 'sidereal', 'astrocartography'];
+
+export function birthToParams(birth, { lens = null } = {}) {
   const p = new URLSearchParams();
   p.set('d', birth.birthDate);
   if (birth.birthTime) p.set('t', birth.birthTime);
@@ -30,7 +33,18 @@ export function birthToParams(birth) {
     if (birth.location.lon !== undefined && birth.location.lon !== null) p.set('lon', String(birth.location.lon));
     if (birth.location.iana) p.set('iana', birth.location.iana);
   }
+  if (LINK_LENSES.includes(lens)) p.set('lens', lens);
   return p;
+}
+
+/**
+ * The lens a link asks for, or null (no param, Human Design, or anything
+ * unknown) — so every older link keeps opening on Human Design.
+ */
+export function lensFromParams(searchParams) {
+  const p = typeof searchParams === 'string' ? new URLSearchParams(searchParams) : searchParams;
+  const lens = p.get('lens');
+  return LINK_LENSES.includes(lens) ? lens : null;
 }
 
 export function paramsToBirth(searchParams) {
@@ -65,10 +79,10 @@ export function paramsToBirth(searchParams) {
   };
 }
 
-/** Full shareable URL for the current page. */
-export function shareUrl(birth) {
+/** Full shareable URL for the current page (opening on `lens` when given). */
+export function shareUrl(birth, { lens = null } = {}) {
   const base = `${window.location.origin}${window.location.pathname}`;
-  return `${base}?${birthToParams(birth)}`;
+  return `${base}?${birthToParams(birth, { lens })}`;
 }
 
 /**

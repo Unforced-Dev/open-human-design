@@ -13,11 +13,13 @@
 
 import { getProfiles, saveProfile, deleteProfile } from 'natalengine';
 import { getAiAccess, setAiAccess } from './people.js';
+import { getPreferences, savePreferences, onPreferencesChange } from './preferences.js';
 
 const API = import.meta.env.VITE_OHD_API_BASE; // undefined = sync disabled
 const CURSOR_KEY = 'ohd-sync-cursor';
 const DIRTY_KEY = 'ohd-sync-dirty';     // ids with unpushed local edits
 const DELETES_KEY = 'ohd-sync-deletes'; // tombstones awaiting push
+const PREFS_DIRTY_KEY = 'ohd-sync-prefs-dirty'; // '1' = lens preferences changed here, not yet pushed
 
 export const syncAvailable = API !== undefined;
 const base = API || ''; // '' = same origin
@@ -59,7 +61,7 @@ async function api(path, options = {}) {
     headers: { 'content-type': 'application/json' },
     ...options
   });
-  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`${path}: ${res.status}`), { status: res.status });
   return res.json();
 }
 
@@ -81,6 +83,8 @@ export async function requestMagicLink(email) {
 }
 
 export async function signOut() {
+  setPrefsDirty(false); // an unpushed change belongs to this account, not the next one
+  clearTimeout(prefsTimer);
   try { await api('/api/auth/sign-out', { method: 'POST', body: '{}' }); } catch { /* best effort */ }
 }
 
@@ -160,6 +164,79 @@ export async function syncNow({ firstMerge = false } = {}) {
   }
 }
 
+// --- lens preferences (/api/preferences) ---------------------------------
+// One small document per account. A local change marks it dirty and pushes
+// it (the server merges by field and stamps updatedAt); otherwise the
+// account's copy wins whenever it differs from ours.
+const prefsDirty = () => { try { return localStorage.getItem(PREFS_DIRTY_KEY) === '1'; } catch { return false; } };
+const setPrefsDirty = (on) => { try { on ? localStorage.setItem(PREFS_DIRTY_KEY, '1') : localStorage.removeItem(PREFS_DIRTY_KEY); } catch { /* private mode */ } };
+const wirePrefs = (p) => ({ defaultLens: p.defaultLens, houseSystem: p.houseSystem, contextLenses: p.contextLenses });
+
+let prefsBusy = null;   // the run in flight
+let prefsAgain = false; // asked for while a run was in flight: that run goes round once more
+
+/**
+ * One run: push while this device has unpushed changes, else pull the
+ * account's copy. Loops until nothing is left to push, so a change made
+ * mid-run is not left waiting for the next focus.
+ */
+export function syncPreferences() {
+  if (!syncAvailable) return Promise.resolve(false);
+  if (prefsBusy) { prefsAgain = true; return prefsBusy; }
+  const run = (async () => {
+    try {
+      for (let round = 0; round < 4; round++) {
+        prefsAgain = false;
+        if (prefsDirty()) {
+          setPrefsDirty(false); // a change made while this PUT is in flight marks it dirty again
+          let res;
+          try {
+            res = await api('/api/preferences', { method: 'PUT', body: JSON.stringify(wirePrefs(getPreferences())) });
+          } catch (e) {
+            // Only a malformed or oversized document (400, 413) is dropped; offline, an expired
+            // session, a server error or a rate limit keep the change for the next run.
+            if (e.status !== 400 && e.status !== 413) setPrefsDirty(true);
+            throw e;
+          }
+          // Adopt the server's timestamp without re-rendering anything.
+          if (!prefsDirty() && res?.preferences?.updatedAt) savePreferences({}, { source: 'remote', updatedAt: res.preferences.updatedAt, quiet: true });
+        } else {
+          const { preferences: remote } = await api('/api/preferences');
+          const local = getPreferences();
+          if (!remote) {
+            // Nothing saved on the account yet: offer it what this device chose (if anything).
+            if (local.updatedAt) setPrefsDirty(true);
+          } else if (!prefsDirty() && remote.updatedAt !== local.updatedAt) {
+            savePreferences(wirePrefs(remote), { source: 'remote', updatedAt: remote.updatedAt });
+          }
+        }
+        if (!prefsDirty() && !prefsAgain) return true;
+      }
+      if (prefsDirty()) { clearTimeout(prefsTimer); prefsTimer = setTimeout(() => syncPreferences(), 800); }
+      return !prefsDirty();
+    } catch (e) {
+      console.warn('preferences sync failed:', e.message);
+      return false;
+    } finally {
+      if (prefsBusy === run) prefsBusy = null;
+    }
+  })();
+  prefsBusy = run;
+  return run;
+}
+
+let prefsTimer = null;
+let unwatchPrefs = null;
+function watchPreferences() {
+  if (unwatchPrefs) return;
+  unwatchPrefs = onPreferencesChange((_prefs, { source }) => {
+    if (source !== 'local') return;
+    setPrefsDirty(true);
+    clearTimeout(prefsTimer);
+    prefsTimer = setTimeout(() => syncPreferences(), 800);
+  });
+}
+
 let timer = null;
 export function scheduleSync(delay = 2000) {
   if (!syncAvailable) return;
@@ -173,5 +250,7 @@ export function startSync({ onRemoteChange } = {}) {
   onChange = onRemoteChange || null;
   const merged = localStorage.getItem(CURSOR_KEY) !== null;
   syncNow({ firstMerge: !merged });
-  window.addEventListener('focus', () => scheduleSync(200));
+  watchPreferences();
+  syncPreferences();
+  window.addEventListener('focus', () => { scheduleSync(200); syncPreferences(); });
 }

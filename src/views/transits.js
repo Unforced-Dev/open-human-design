@@ -12,6 +12,32 @@ import { renderTransitLegend, renderTransitSummary, highlightTransitRows } from 
 
 import { registerScope, openDetail, closeDetail, refreshDetail } from '../detail-panel.js';
 import { getCurrentChart } from './chart.js';
+import { lensData, astroTransits, transitAspectId, TROPICAL_PLANETS, tropicalPoint, glyph, planetName, SIGN_GLYPHS, signIndex } from '../lib/lenses.js';
+import '../lib/lens-details.js'; // registers the ttaspect / tsky kinds
+import { getPreferences, lensForContext, onPreferencesChange, HOUSE_LABELS } from '../lib/preferences.js';
+import { wheelSvg } from './lenses/tropical.js';
+import { dt } from '../lib/details.js';
+
+// Which lens the Transits tab reads in: the Timing preference picks the first.
+const TRANSIT_LENSES = ['human_design', 'tropical'];
+let transitLens = null;     // the lens on screen
+let transitLensChosen = false; // a click this session wins over the Timing preference
+let astroContext = null; // { data, chart, geneKeys, houseSystem, transits } on screen
+
+// A new Timing preference (set here or synced) beats a click from earlier in the session.
+let lastTiming = JSON.stringify(getPreferences().contextLenses.timing);
+onPreferencesChange((prefs) => {
+  const timing = JSON.stringify(prefs.contextLenses.timing);
+  if (timing === lastTiming) return;
+  lastTiming = timing;
+  transitLensChosen = false;
+  if (!document.getElementById('transits-view')?.classList.contains('hidden')) renderTransits();
+});
+
+registerScope('astro-transit', {
+  renderer: 'lens',
+  context: () => astroContext
+});
 
 let transitDetailContext = null; // { transitGates, mode, model, api } of the graph on screen
 
@@ -49,6 +75,13 @@ export function setupTransitView() {
   view.addEventListener('pointerout', clearPreview);
   view.addEventListener('focusout', clearPreview);
   document.querySelectorAll('input[name="transit-mode"]').forEach(input => input.addEventListener('change', renderTransits));
+  document.querySelectorAll('[data-transit-lens]').forEach(b => b.addEventListener('click', () => {
+    if (transitLens === b.dataset.transitLens) return;
+    transitLens = b.dataset.transitLens;
+    transitLensChosen = true;
+    closeDetail();
+    renderTransits();
+  }));
   const dateInput = document.getElementById('transit-date');
   const timeInput = document.getElementById('transit-time');
   let zoneInput = document.getElementById('transit-timezone');
@@ -105,6 +138,8 @@ export function renderTransits() {
     choiceLabel.hidden = true;
     document.getElementById('transit-bodygraph').replaceChildren();
     document.getElementById('transit-content').replaceChildren();
+    document.getElementById('transit-astro').replaceChildren();
+    astroContext = null;
     closeDetail(); // nothing on screen for an open item to belong to
     return;
   }
@@ -116,6 +151,24 @@ export function renderTransits() {
   choice.value = String(selected.instant);
   status.textContent = `${date} · ${time} · ${zone} (${formatTransitOffset(selected.offset)}) · ${new Date(selected.instant).toISOString().replace('.000Z', 'Z')}`;
   const [transitDate, engineOffset] = engineTransitArguments(selected.instant);
+
+  if (!transitLensChosen) transitLens = lensForContext('timing', TRANSIT_LENSES, 'human_design');
+  const astro = transitLens === 'tropical';
+  document.querySelectorAll('[data-transit-lens]').forEach(b => {
+    const on = b.dataset.transitLens === transitLens;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  document.querySelector('#transits-view .transit-view-toolbar').hidden = astro;
+  document.querySelector('#transits-view .transit-layout').hidden = astro;
+  document.getElementById('transit-astro').hidden = !astro;
+  if (astro) {
+    transitDetailContext = null;
+    renderAstroTransits(current, selected.instant);
+    refreshDetail('astro-transit');
+    return;
+  }
+  astroContext = null;
 
   const overlay = calculateHDTransits(current.chart, transitDate, engineOffset);
   const transitGates = Object.values(calculateTransitGates(transitDate, engineOffset)?.gates || {})
@@ -152,4 +205,70 @@ export function renderTransitContent(overlay, date = null) {
   renderTransitSummary(overlay, buildTransitGraph(current.chart, overlay.transitGates, mode),
     document.getElementById('transit-status')?.textContent || `${date} · 12:00 UTC`);
 
+}
+
+/** Astrology lens: transits as an outer ring on the natal wheel, then the aspects and the sky. */
+function renderAstroTransits(current, instant) {
+  const box = document.getElementById('transit-astro');
+  const data = lensData(current);
+  const houseSystem = getPreferences().houseSystem;
+  const transits = astroTransits(data, houseSystem, instant);
+  astroContext = { data, chart: current.chart, geneKeys: current.geneKeys, houseSystem, transits };
+  box.innerHTML = astroTransitsHtml(data, houseSystem, transits);
+}
+
+const ord = (n) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Pure HTML for the Astrology transits panel (every value escaped). */
+export function astroTransitsHtml(data, houseSystem, transits) {
+  const natal = data.astrology(houseSystem);
+  const cusps = data.anglesKnown ? (natal.houses?.cusps || []).map(c => c.longitude) : null;
+  const points = TROPICAL_PLANETS.map(key => ({ key, p: tropicalPoint(natal, key) }))
+    .filter(x => x.p?.longitude != null).map(x => ({ key: x.key, lon: x.p.longitude }));
+  const outer = transits.positions.map(p => ({
+    key: p.key, lon: p.longitude,
+    label: `${planetName(p.key)} now in ${p.sign} ${p.degree}${p.retrograde ? ', retrograde' : ''}`
+  }));
+  const wheel = wheelSvg({
+    points, aspects: [], cusps: cusps?.length === 12 ? cusps : null, outer,
+    asc: data.anglesKnown ? natal.rising?.longitude : null,
+    mc: data.anglesKnown ? natal.midheaven?.longitude : null
+  });
+  const top = transits.aspects.slice(0, 12);
+  const houseNote = data.anglesKnown
+    ? `Houses: ${esc(HOUSE_LABELS[natal.houses?.system] || HOUSE_LABELS[houseSystem])}.`
+    : 'Without an exact birth time and place, houses and the angles are left out.';
+  return `
+    <div class="tropical-layout">
+      <div class="wheel-wrap">${wheel}
+        <p class="wheel-legend">Inner: your birth chart · outer ring: the sky at this time</p>
+      </div>
+      <div class="tropical-side">
+        <div class="lens-panel">
+          <div class="panel-title">Touching your chart</div>
+          <div class="lens-list">
+            ${top.map(a => `
+              <button type="button" class="lens-row aspect-row ${a.aspect === 'square' || a.aspect === 'opposition' ? 'hard' : a.aspect === 'conjunction' ? 'conj' : 'soft'}" ${dt('ttaspect', transitAspectId(a))}>
+                <span class="lr-name">${esc(planetName(a.transitPlanet))} <span class="asp-sym" aria-hidden="true">${esc(a.symbol)}</span> natal ${esc(planetName(a.natalPlanet))}</span>
+                <span class="lr-val">${esc(cap(a.aspect))} · ${esc(a.orb.toFixed(1))}° · ${a.applying ? 'applying' : 'separating'}${a.transitHouse ? ` · ${ord(a.transitHouse)} house` : ''}</span>
+              </button>`).join('') || '<p class="dp-muted">No close aspects to your natal planets at this time.</p>'}
+          </div>
+          <p class="lens-foot">Tightest first. Applying aspects are building; separating ones are easing.</p>
+        </div>
+      </div>
+    </div>
+    <div class="lens-panel transit-sky">
+      <div class="panel-title">In the sky</div>
+      <div class="lens-list">
+        ${transits.positions.map(p => `
+          <button type="button" class="lens-row" ${dt('tsky', p.key)}>
+            <span class="lr-glyph" aria-hidden="true">${esc(glyph(p.key))}</span>
+            <span class="lr-name">${esc(planetName(p.key))}${p.retrograde ? ' <span class="lr-retro" title="Retrograde">℞</span>' : ''}</span>
+            <span class="lr-val">${SIGN_GLYPHS[signIndex(p.longitude)]}︎ ${esc(p.sign)} ${esc(p.degree)}</span>
+            ${p.house ? `<span class="lr-house" title="Your natal house">${p.house}</span>` : ''}
+          </button>`).join('')}
+      </div>
+      <p class="lens-foot">${houseNote}${data.anglesKnown ? ' The last column is the natal house each planet is crossing.' : ''}</p>
+    </div>`;
 }

@@ -59,3 +59,30 @@ test('the stand-in name "Me" never goes into a link', () => {
   assert.equal(p.has('n'), false);
   assert.equal(birthToParams({ ...full, name: 'Meg' }).get('n'), 'Meg');
 });
+
+// --- &lens= (multi-lens links) ------------------------------------------
+import { lensFromParams } from '../src/lib/share.js';
+
+test('a lens rides along in the link and reads back', () => {
+  for (const lens of ['woven', 'gene_keys', 'tropical', 'sidereal', 'astrocartography']) {
+    const p = birthToParams(full, { lens });
+    assert.equal(p.get('lens'), lens);
+    assert.equal(lensFromParams(p.toString()), lens);
+    assert.deepEqual(paramsToBirth(p.toString()), full, 'the lens never leaks into birth data');
+  }
+});
+
+test('Human Design is the default and never written; unknown lenses are ignored', () => {
+  assert.equal(birthToParams(full, { lens: 'human_design' }).has('lens'), false);
+  assert.equal(birthToParams(full).has('lens'), false);
+  assert.equal(birthToParams(full, { lens: '<script>' }).has('lens'), false);
+  assert.equal(lensFromParams('d=1990-06-15&lens=tarot'), null);
+  assert.equal(lensFromParams('d=1990-06-15&lens=human_design'), null);
+});
+
+test('older links (no lens) keep their exact shape and open on Human Design', () => {
+  const legacy = 'd=1990-06-15&t=14%3A30&tz=-6&n=Alex&place=Denver%2C+Colorado%2C+United+States&lat=39.7392&lon=-104.9847&iana=America%2FDenver';
+  assert.equal(birthToParams(paramsToBirth(legacy)).toString(), legacy);
+  assert.equal(lensFromParams(legacy), null);
+  assert.equal(paramsToBirth(legacy + '&lens=sidereal').name, 'Alex');
+});

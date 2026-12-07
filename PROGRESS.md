@@ -1,3 +1,5 @@
+> Latest work: multi-lens beta (T-600, folds in T-597 and T-598) — see PROGRESS-multi-lens-beta.md. The notes below are from the tablet pass.
+
 # PROGRESS — ux-tablet-pass
 
 Brief: ~/Code/open-human-design/BRIEF-ohd-tablet-pass.md (overflow fixes + click-for-more detail panel).

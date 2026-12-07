@@ -21,7 +21,7 @@
     "better-auth": "^1.6.14",
     "kysely": "^0.28.17",
     "kysely-d1": "^0.4.0",
-    "natalengine": "^1.6.1"
+    "natalengine": "github:Unforced-Dev/natalengine#multi-system-170"
   },
   "devDependencies": {
     "playwright-core": "^1.60.0",

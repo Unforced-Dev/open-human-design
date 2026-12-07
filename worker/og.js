@@ -10,10 +10,12 @@
 
 import { calculateHumanDesign, renderChartCardSVG, renderStoryCardSVG, renderBodygraphSVG } from 'natalengine';
 import { svgToPng } from './render.js';
+import { isValidDate, isSupportedYear } from './lenses.js';
 
 export function parseChartParams(searchParams) {
   const d = searchParams.get('d');
-  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  // A real date in the computed range: far-future years cost seconds of CPU.
+  if (!d || !isValidDate(d) || !isSupportedYear(d)) return null;
   const t = searchParams.get('t');
   const birthTime = t && /^\d{1,2}:\d{2}$/.test(t) ? t : '12:00';
   const tz = parseFloat(searchParams.get('tz'));

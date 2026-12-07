@@ -12,7 +12,12 @@
 import { searchPlaces, offsetForZone, formatOffset } from './location.js';
 import { esc } from './format.js';
 
-export function createPlaceSearch(mount, { placeholder = 'Birth place', getDateTime } = {}) {
+/**
+ * Options: `manualOffset: false` hides the UTC-offset fallback and the
+ * timezone chip (a plain place picker, as the map uses); `onPick(place)`
+ * runs when a place is chosen ({ label, latitude, longitude, timezone }).
+ */
+export function createPlaceSearch(mount, { placeholder = 'Birth place', getDateTime, manualOffset = true, onPick = null } = {}) {
   mount.classList.add('place-search');
   mount.innerHTML = `
     <div class="ps-place">
@@ -20,15 +25,14 @@ export function createPlaceSearch(mount, { placeholder = 'Birth place', getDateT
       <div class="ps-results hidden"></div>
     </div>
     <input type="number" class="ps-manual hidden" placeholder="UTC offset, e.g. -6" min="-12" max="14" step="0.5" aria-label="UTC offset at birth">
-    <button type="button" class="ps-toggle">Enter UTC offset</button>
-    <div class="ps-chip hidden"></div>
+    ${manualOffset ? '<button type="button" class="ps-toggle">Enter UTC offset</button>\n    <div class="ps-chip hidden"></div>' : ''}
   `;
   const place = mount.querySelector('.ps-place');
   const input = mount.querySelector('.ps-input');
   const results = mount.querySelector('.ps-results');
   const manual = mount.querySelector('.ps-manual');
   const toggle = mount.querySelector('.ps-toggle');
-  const chip = mount.querySelector('.ps-chip');
+  const chip = mount.querySelector('.ps-chip') || document.createElement('div'); // detached when there is no chip
 
   let selected = null;
   let found = [];
@@ -73,6 +77,7 @@ export function createPlaceSearch(mount, { placeholder = 'Birth place', getDateT
     input.removeAttribute('aria-invalid');
     clearResults();
     updateChip();
+    onPick?.(p);
   }
 
   function setActive(i) {
@@ -123,7 +128,7 @@ export function createPlaceSearch(mount, { placeholder = 'Birth place', getDateT
 
   manual.addEventListener('input', () => { manual.removeAttribute('aria-invalid'); updateChip(); });
 
-  toggle.addEventListener('click', () => {
+  toggle?.addEventListener('click', () => {
     manualMode = !manualMode;
     place.classList.toggle('hidden', manualMode);
     manual.classList.toggle('hidden', !manualMode);

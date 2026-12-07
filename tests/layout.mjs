@@ -166,12 +166,13 @@ const STATES = [
   ['gate-detail', async (page) => {
     await page.click('.panel-tab[data-panel="centers"]');
     await tapGate(page, '#bodygraph-container', 34);
+    await settled(page); // the side panel slides in; a fixed wait was flaky under load
   }],
   ['center-detail', async (page) => {
     await closeDetail(page);
     await page.$eval('#bodygraph-container .bg-center[data-center="throat"]', el =>
       el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    await page.waitForTimeout(400);
+    await settled(page);
   }],
   ['edit-modal', async (page) => {
     await closeDetail(page);
@@ -218,7 +219,32 @@ const STATES = [
     await page.$$eval('#team-saved input[type=checkbox]', cbs => cbs.forEach(cb => { cb.checked = true; }));
     await page.click('#team-calculate');
     await page.waitForSelector('#team-content .role-card');
-  }]
+  }],
+  // Lenses on the chart screen (src/views/lenses/), then the Connection lenses.
+  ...['woven', 'gene_keys', 'tropical', 'sidereal', 'astrocartography'].map(lens => [`lens-${lens}`, async (page) => {
+    await closeDetail(page);
+    await nav(page, 'chart');
+    await page.click(`#lens-bar [data-lens-tab="${lens}"]`);
+    await page.waitForSelector(`#lens-view[data-lens="${lens}"] .lens-title`);
+    await page.waitForTimeout(150);
+  }]),
+  ['lens-detail', async (page) => {
+    await page.click('#lens-bar [data-lens-tab="woven"]');
+    await page.click('#lens-view button.wv-row');
+    await settled(page);
+  }],
+  ['lens-prefs', async (page) => {
+    await closeDetail(page);
+    await page.click('#lens-bar .lens-prefs-btn');
+    await page.waitForSelector('#lens-prefs:not([hidden])');
+  }],
+  ...['synastry', 'gene_keys'].map(lens => [`connection-${lens}`, async (page) => {
+    await page.keyboard.press('Escape');
+    await nav(page, 'connection');
+    if (!(await page.$('.conn-lens-bar'))) await page.click('#conn-calculate');
+    await page.click(`[data-conn-lens="${lens}"]`);
+    await page.waitForSelector(`[data-conn-lens="${lens}"].active`);
+  }])
 ];
 
 const browser = await chromium.launch({ executablePath: CHROME, headless: true });
