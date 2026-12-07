@@ -423,7 +423,7 @@ export function mockAnswer(v, now = new Date()) {
   }
   if (parts.woven) said.push(`Woven: your Sun is gate ${parts.woven.planets.sun?.hd} in Human Design and ${parts.woven.planets.sun?.tropical} in the tropical zodiac.`);
   if (v.compareBirth) said.push('The comparison chart was computed too; the live guide will speak to the connection.');
-  return `Preview answer (the guide is in mock mode, no AI was asked). ${said.join(' ')}`;
+  return `Preview answer (the guide is in mock mode, no AI was asked).\n\n${said.join('\n\n')}`;
 }
 
 // ---------------------------------------------------------------------------

@@ -129,8 +129,10 @@ export function guideError(status, body) {
     if (body?.error === 'resting') {
       return { message: server || 'The guide is resting for now. Try again later.', mcp: true };
     }
-    const wait = secs == null ? '' : secs < 90 ? ` You can ask again in about ${secs} seconds.` : ` You can ask again in about ${Math.round(secs / 60)} minutes.`;
-    return { message: `${server || 'A lot of questions at once.'}${wait}`, mcp: true };
+    // With a known wait, say just that (the server's own line already says "in a moment").
+    if (secs == null) return { message: server || 'A lot of questions at once. Try again in a moment.', mcp: true };
+    const wait = secs < 90 ? `about ${secs} seconds` : `about ${Math.round(secs / 60)} minutes`;
+    return { message: `A lot of questions at once. You can ask again in ${wait}.`, mcp: true };
   }
   if (status === 503) return { message: server || "The guide isn't connected on this server yet.", mcp: true };
   if (status === 400 || status === 413) return { message: server || 'That question could not be sent. Try a shorter one.', mcp: false };
