@@ -14,8 +14,11 @@ Brief: BRIEF-T-598-mcp-and-guide.md. Frontend is T-597 (src/, index.html); gatew
   tests/guide-e2e.mjs against wrangler dev in all three modes; security-probe still 0 open.
 - Docs: PLATFORM.md (tools, quota, guide section), README, CLAUDE.md, GROWTH.md.
 
+- Review: round 1 /code-review high (10 findings), rounds 2–3 fresh Claude reviewers (mts
+  rereview refused to start in this sandbox); all findings fixed. Round cap reached.
+- WALKTHROUGH-multi-lens.md + walkthrough/multi-lens/.
+
 ## Next
-- Review round(s); fix findings.
 - Wave 2 (T-600): wire the Guide UI and preferences in the app, natalengine 1.7 houses,
   secrets before any deploy. Not deployed, not pushed to main.
 
