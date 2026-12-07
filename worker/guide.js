@@ -34,6 +34,7 @@ import {
   hdConnection,
   astroConnection,
   gkConnection,
+  tropicalTransitsSummary,
   DATE_HELP,
   TIME_HELP
 } from './lenses.js';
@@ -44,7 +45,7 @@ export const NOT_CONFIGURED_MESSAGE = "The Open Beta AI guide isn't connected on
 export const MAX_TURNS = 10;
 export const MAX_USER_CHARS = 1500;
 export const MAX_ASSISTANT_CHARS = 4000;
-export const MAX_CONTEXT_CHARS = 6000;
+export const MAX_CONTEXT_CHARS = 7500; // + a 1500-char question stays well under the gateway's 12000 per message
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_ANSWER_CHARS = 12000;
 // Our own per-client brake in front of the gateway's caps: a burst limit,
@@ -57,7 +58,7 @@ export const GUIDE_BURST = { window: 60, max: 6 };
 // ---------------------------------------------------------------------------
 
 export const GUIDE_CONTEXT_TEXT = `OPEN HUMAN DESIGN — CHART GUIDE REFERENCE
-Version 1 · served at /api/guide-context.txt
+Version 2 · served at /api/guide-context.txt
 
 WHO YOU ARE
 You are the chart guide inside Open Human Design, a free, open-source chart app. People ask you about their own chart, sometimes about a chart compared with someone else's, sometimes about a place. Answer warmly, plainly and briefly (usually under 200 words). Use the person's own words where you can. Offer one concrete, kind suggestion when it fits.
@@ -96,7 +97,7 @@ GENE KEYS, IN BRIEF
 Each key is a spectrum, not a label. The Activation Sequence (Life's Work, Evolution, Radiance, Purpose) is about purpose and challenge. The Venus Sequence (Attraction, IQ, EQ, SQ) is about relationship and old emotional patterns. The Pearl Sequence (Vocation, Culture, Pearl) is about prosperity and service. Speak of shadows with compassion: they are where the gift is found.
 
 TROPICAL (WESTERN) ASTROLOGY, IN BRIEF
-Sun = core self and vitality; Moon = feelings and needs; Rising/Ascendant = how one meets the world; Midheaven = public direction. Mercury mind, Venus love and value, Mars drive, Jupiter growth, Saturn structure and mastery, Uranus change, Neptune imagination, Pluto depth and transformation. The nodes show a direction of growth (north) away from the familiar (south). Aspects are angles between planets: conjunction (fusion), trine and sextile (ease), square and opposition (tension that builds strength). House cusps are not computed yet; say so if asked.
+Sun = core self and vitality; Moon = feelings and needs; Rising/Ascendant = how one meets the world; Midheaven = public direction. Mercury mind, Venus love and value, Mars drive, Jupiter growth, Saturn structure and mastery, Uranus change, Neptune imagination, Pluto depth and transformation. The nodes show a direction of growth (north) away from the familiar (south). Aspects are angles between planets: conjunction (fusion), trine and sextile (ease), square and opposition (tension that builds strength). Houses are the areas of life a planet works through (1 self, 2 resources, 3 learning and siblings, 4 home and roots, 5 creativity and children, 6 work and health habits, 7 partners, 8 shared depth, 9 meaning and travel, 10 vocation, 11 friends and groups, 12 retreat and the unseen). The context names its house system: Whole Sign (each sign is one house, from the rising sign) or Placidus (houses of unequal size, divided by time). If a planet changes house between systems, say both are valid frames. Transits are where the planets are now, aspecting the natal chart; applying aspects are building, separating ones easing. Speak of transits as weather and timing, never as fixed events.
 
 SIDEREAL / VEDIC (JYOTISH), IN BRIEF
 Uses the sidereal zodiac with the Lahiri ayanamsa and Sanskrit sign names (rashis), e.g. Mesha (Aries), Vrishabha (Taurus), Mithuna (Gemini), Karka (Cancer), Simha (Leo), Kanya (Virgo), Tula (Libra), Vrishchika (Scorpio), Dhanu (Sagittarius), Makara (Capricorn), Kumbha (Aquarius), Meena (Pisces). The lagna is the rising sign; houses here are whole signs counted from it. The Moon's nakshatra (one of 27 lunar mansions, each in four padas) is central to temperament. Rahu and Ketu are the lunar nodes. The Vimshottari dasha system divides life into planetary periods (mahadashas); the context gives the current one and the next ones — speak of them as seasons with a flavour, not as promises.
@@ -267,8 +268,17 @@ function tropicalSection(t) {
     t.nodes ? `Nodes: north ${t.nodes.north}, south ${t.nodes.south}` : null,
     t.majorAspects?.length ? `Tightest major aspects: ${t.majorAspects.slice(0, 6).join('; ')}` : null,
     t.balance ? `Dominant element: ${t.balance.dominantElement} · modality: ${t.balance.dominantModality}` : null,
-    t.houses
+    typeof t.houses === 'string' ? t.houses
+      : `Houses (${t.houses.system}): ${t.houses.cusps.join(', ')}${t.houses.note ? ` (${t.houses.note})` : ''}`
   ].filter(Boolean).join('\n');
+}
+
+function transitsSection(t) {
+  return [
+    `ASTROLOGY TRANSITS NOW (${t.transitDate}, ${t.at}, to the natal tropical chart)`,
+    `Transiting planets: ${Object.entries(t.positions).filter(([p]) => p !== 'southNode').map(([p, v]) => `${p} ${v.replace(', natal house ', ' h')}`).join('; ')}`,
+    t.aspects.length ? `Tightest transit aspects: ${t.aspects.slice(0, 6).join('; ')}` : 'No major transit aspects within orb.'
+  ].join('\n');
 }
 
 function siderealSection(v) {
@@ -302,7 +312,7 @@ function acgSection(a, compact) {
 
 function wovenSection(w) {
   return ['WOVEN (same planet across lenses)', ...Object.entries(w.planets).map(([p, r]) =>
-    `${p}: HD ${r.hd}${r.tropical ? ` · tropical ${r.tropical}` : ''}${r.sidereal ? ` · sidereal ${r.sidereal}` : ''}${r.geneKey ? ` · GK ${r.geneKey}` : ''}`)].join('\n');
+    `${p}: HD ${r.hd}${r.design ? ` (design ${r.design})` : ''}${r.tropical ? ` · tropical ${r.tropical}` : ''}${r.sidereal ? ` · sidereal ${r.sidereal}` : ''}${r.geneKey ? ` · GK ${r.geneKey}` : ''}`)].join('\n');
 }
 
 function compareSection(a, b, hdA, hdB, lenses) {
@@ -331,8 +341,8 @@ function compareSection(a, b, hdA, hdB, lenses) {
 /**
  * The [CHART CONTEXT] body, built only from birth data. Lenses appear in a
  * fixed order; when everything together would pass MAX_CONTEXT_CHARS, the
- * bulkiest detail (astrocartography curves, then the woven rows) is cut
- * first, never the person's core placements.
+ * bulkiest detail (astrocartography curves, then today's transits, then the
+ * woven rows) is cut first, never the person's core placements.
  */
 export function buildGuideChartContext({ birth, compareBirth = null, lenses, houseSystem = 'whole-sign', location = null }, now = new Date()) {
   const order = ['human_design', 'gene_keys', 'tropical', 'sidereal', 'astrocartography', 'woven'];
@@ -343,11 +353,17 @@ export function buildGuideChartContext({ birth, compareBirth = null, lenses, hou
   const placeLine = location && !wanted.includes('astrocartography')
     ? locationLine(computeLenses(birth, ['astrocartography'], { location, now }).parts.astrocartography.location)
     : null;
+  // Timing questions are common; with the tropical lens, today's transits ride along.
+  const transits = wanted.includes('tropical')
+    ? transitsSection(tropicalTransitsSummary(
+      calculateAstrology(birth.birthDate, birth.birthHour, birth.utcOffset, birth.lat ?? null, birth.lon ?? null, { houseSystem }),
+      now.toISOString().slice(0, 10), { limit: 8, withHouses: !birth.timeUnknown && birth.lat != null && birth.lon != null }))
+    : null;
   const connection = compareBirth
     ? compareSection(birth, compareBirth, hd, calculateHumanDesign(compareBirth.birthDate, compareBirth.birthHour, compareBirth.utcOffset), wanted)
     : null;
 
-  const build = (compactAcg, dropWoven) => {
+  const build = (compactAcg, dropWoven, dropTransits = false) => {
     const sections = [personLine(birth, 'Person')];
     for (const l of wanted) {
       if (l === 'human_design') sections.push(hdSection(hd));
@@ -357,6 +373,7 @@ export function buildGuideChartContext({ birth, compareBirth = null, lenses, hou
       else if (l === 'astrocartography') sections.push(acgSection(parts.astrocartography, compactAcg));
       else if (l === 'woven' && !dropWoven) sections.push(wovenSection(parts.woven));
     }
+    if (transits && !dropTransits) sections.push(transits);
     if (placeLine) sections.push(placeLine);
     if (connection) sections.push(connection);
     return sections.join('\n\n');
@@ -364,7 +381,8 @@ export function buildGuideChartContext({ birth, compareBirth = null, lenses, hou
 
   let text = build(false, false);
   if (text.length > MAX_CONTEXT_CHARS) text = build(true, false);
-  if (text.length > MAX_CONTEXT_CHARS) text = build(true, true);
+  if (text.length > MAX_CONTEXT_CHARS) text = build(true, false, true); // today's transits are extra; the lenses were asked for
+  if (text.length > MAX_CONTEXT_CHARS) text = build(true, true, true);
   if (text.length > MAX_CONTEXT_CHARS) text = text.slice(0, MAX_CONTEXT_CHARS - 20) + '\n[context trimmed]';
   return text;
 }
@@ -377,7 +395,7 @@ export function gatewayMessages(context, messages) {
 }
 
 /** A helpful answer with no model: what the chart shows, from the context. */
-export function mockAnswer(v) {
+export function mockAnswer(v, now = new Date()) {
   const b = v.birth;
   const { hd, parts } = computeLenses(b, v.lenses.filter(l => l !== 'human_design'), { houseSystem: v.houseSystem, location: v.location });
   const said = [];
@@ -386,7 +404,14 @@ export function mockAnswer(v) {
     const lw = parts.gene_keys.activationSequence.lifeWork;
     said.push(`Gene Keys: your Life's Work is key ${lw.key}, from ${lw.shadow} through ${lw.gift} to ${lw.siddhi}.`);
   }
-  if (parts.tropical) said.push(`Tropical astrology: Sun in ${parts.tropical.sun}, Moon in ${parts.tropical.moon}, rising ${parts.tropical.rising}.`);
+  if (parts.tropical) {
+    const t = parts.tropical;
+    said.push(`Tropical astrology: Sun in ${t.planets.sun}, Moon in ${t.planets.moon}, rising ${t.rising}${typeof t.houses === 'object' ? ` (${t.houses.system === 'placidus' ? 'Placidus' : 'Whole Sign'} houses)` : ''}.`);
+    const placed = !b.timeUnknown && b.lat != null && b.lon != null;
+    const tr = tropicalTransitsSummary(calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, b.lat ?? null, b.lon ?? null, { houseSystem: v.houseSystem }),
+      now.toISOString().slice(0, 10), { limit: 1, withHouses: placed });
+    if (tr.aspects[0]) said.push(`The tightest transit today: ${tr.aspects[0]}.`);
+  }
   if (parts.sidereal) {
     const s = parts.sidereal;
     said.push(`Sidereal: Moon in ${s.moon?.nakshatra} pada ${s.moon?.pada}${s.vimshottariDasha?.current ? `, in a ${s.vimshottariDasha.current.lord} mahadasha until ${s.vimshottariDasha.current.to}` : ''}.`);
@@ -526,7 +551,7 @@ export async function handleGuide(request, env, deps = {}) {
   }
 
   const base = { tier, lenses: req.lenses, disclaimer: GUIDE_DISCLAIMER };
-  if (mock) return reply({ ok: true, answer: mockAnswer(req), mode: 'mock', ...base });
+  if (mock) return reply({ ok: true, answer: mockAnswer(req, deps.now || new Date()), mode: 'mock', ...base });
 
   let res, data;
   try {

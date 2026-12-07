@@ -364,8 +364,42 @@ test('compute_chart: every lens, aliases answer under the name asked for', async
   assert.ok(Array.isArray(out.astrocartography.location.activeLines));
   // woven: same planet, every lens
   assert.deepEqual(out.woven.planets.sun, {
-    hd: '12.2', tropical: 'Gemini 24°28\'03"', sidereal: 'Mithuna 0° · Mrigashira 3', geneKey: '12: Vanity → Discrimination → Purity'
+    hd: '12.2', design: '36.5', tropical: 'Gemini 24°28\'03" · house 9', sidereal: 'Mithuna 0°45\' · Mrigashira 3', geneKey: '12: Vanity → Discrimination → Purity'
   });
+  // Earth comes from the engine's woven profile: opposite the Sun, in its own house.
+  assert.deepEqual(out.woven.planets.earth, {
+    hd: '11.2', design: '6.5', tropical: 'Sagittarius 24°28\'03" · house 3', sidereal: 'Dhanu 0°45\' · Mula 1', geneKey: '11: Obscurity → Idealism → Light'
+  });
+  assert.equal(out.woven.houseSystem, 'whole-sign');
+});
+
+test('compute_chart: houses need place and time; Placidus near the pole says it fell back', async () => {
+  const noTime = await callTool('compute_chart', { birth: { ...SAM, birthTime: undefined }, systems: ['tropical'], houseSystem: 'placidus' });
+  assert.match(noTime.tropical.houses, /need the birth place and an exact birth time/);
+  assert.ok(!/house/.test(noTime.tropical.planets.sun), 'no house numbers at a guessed noon');
+  const polar = await callTool('compute_chart', { birth: { ...SAM, utcOffset: 2, lat: 78.22, lon: 15.65 }, systems: ['tropical'], houseSystem: 'placidus' });
+  assert.equal(polar.tropical.houses.system, 'whole-sign');
+  assert.match(polar.tropical.houses.note, /placidus houses are not defined here \(polar-latitude\)/);
+  const bad = await rpc('tools/call', { name: 'compute_chart', arguments: { birth: SAM, systems: ['tropical'], houseSystem: 'koch' } });
+  assert.ok(bad.isError && /houseSystem must be one of/.test(bad.content[0].text));
+});
+
+test('get_transits: tropical transits to the natal chart, with houses; Human Design stays the default', async () => {
+  const both = await callTool('get_transits', { birth: SAM, date: '2026-12-06', systems: ['human_design', 'astrology'], houseSystem: 'placidus' });
+  assert.ok(both.channelCompletions && both.natalType === 'Manifestor', 'Human Design part kept');
+  assert.equal(both.astrology.transitDate, '2026-12-06');
+  assert.equal(both.astrology.houseSystem, 'placidus');
+  assert.match(both.astrology.positions.saturn, /^Aries 7°5\d' retrograde, natal house \d+$/);
+  assert.ok(both.astrology.aspects.length > 0 && both.astrology.aspects.length <= 12);
+  assert.match(both.astrology.aspects[0], /^\w+ (conjunction|opposition|trine|square|sextile|\w+) natal \w+ \(orb [\d.]+°, (applying|separating)\)$/);
+  const hdOnly = await callTool('get_transits', { birth: SAM, date: '2026-12-06' });
+  assert.equal(hdOnly.tropical, undefined);
+  assert.equal(hdOnly.astrology, undefined);
+  const noPlace = await callTool('get_transits', { birth: { ...SAM, lat: undefined, lon: undefined }, date: '2026-12-06', systems: ['tropical'] });
+  assert.match(noPlace.tropical.houses, /need the birth place/);
+  assert.ok(!/house/.test(noPlace.tropical.positions.sun));
+  const bad = await rpc('tools/call', { name: 'get_transits', arguments: { birth: SAM, systems: ['sidereal'] } });
+  assert.ok(bad.isError && /Unknown transit system "sidereal"/.test(bad.content[0].text));
 });
 
 test('compute_chart: sidereal and tropical name the same planets one sign-ish apart', async () => {
@@ -517,7 +551,12 @@ test('compute_chart without systems uses the saved self lenses; explicit systems
 
   const tropical = await lensesOf({ birth: SAM, systems: ['tropical'] });
   assert.deepEqual(tropical.lenses, { used: ['tropical'], from: 'requested' });
-  assert.match(tropical.tropical.houses, /placidus/, 'house-system preference is carried');
+  assert.equal(tropical.tropical.houses.system, 'placidus', 'house-system preference is carried');
+  // An explicit houseSystem wins over the saved one, and the cusps really differ.
+  const ws = await lensesOf({ birth: SAM, systems: ['tropical'], houseSystem: 'whole-sign' });
+  assert.equal(ws.tropical.houses.system, 'whole-sign');
+  assert.deepEqual(ws.tropical.houses.cusps.slice(0, 2), ['1: Libra', '2: Scorpio']);
+  assert.deepEqual(tropical.tropical.houses.cusps.slice(0, 2), ["1: Libra 12°49'", "2: Scorpio 9°56'"]);
 
   // No self context → the default lens.
   await savePrefs(db, 'user-1', { defaultLens: 'astrocartography', contextLenses: {} });

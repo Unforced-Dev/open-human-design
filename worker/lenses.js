@@ -10,12 +10,12 @@ import {
   calculateHumanDesign,
   calculateGeneKeys,
   calculateAstrology,
+  calculateAstrologyTransits,
+  calculateFullProfile,
   calculateVedic,
   calculateAstroCartography,
   getLinesAtLocation,
   getLocationReport,
-  getRashi,
-  getNakshatra,
   compareHumanDesign,
   compareAstrology,
   compareGeneKeys,
@@ -113,9 +113,16 @@ const r1 = (n) => Math.round(n * 10) / 10;
 const signName = (s) => s?.name || s;
 const PLANET_ORDER = ['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
 
-/** Tropical (Western) astrology. lat/lon unlock rising + midheaven. */
-export function tropicalSummary(a, houseSystem = 'whole-sign') {
-  const place = (p) => p ? `${signName(p.sign)} ${p.degree || ''}`.trim() : undefined;
+/**
+ * Tropical (Western) astrology. lat/lon unlock rising, midheaven and houses
+ * (natalengine 1.7: real Whole Sign or Placidus cusps, each planet's house).
+ * `timeUnknown` drops the houses: at a guessed noon they would mislead.
+ */
+export function tropicalSummary(a, houseSystem = 'whole-sign', { timeUnknown = false } = {}) {
+  const withHouses = a.hasLocation && !timeUnknown && a.houses?.cusps?.length === 12;
+  const place = (p) => p
+    ? `${signName(p.sign)} ${p.degree || ''}`.trim() + (withHouses && p.house ? ` · house ${p.house}` : '')
+    : undefined;
   const planets = { sun: place(a.sun), moon: place(a.moon) };
   for (const p of PLANET_ORDER.slice(2)) if (a.planets?.[p]) planets[p] = place(a.planets[p]);
   return {
@@ -136,7 +143,46 @@ export function tropicalSummary(a, houseSystem = 'whole-sign') {
       dominantElement: a.balance.dominantElement?.name,
       dominantModality: a.balance.dominantModality?.name
     } : undefined,
-    houses: `House cusps are not computed yet (natalengine 1.6). Preferred system on file: ${houseSystem}.`
+    houses: withHouses ? housesSummary(a.houses, houseSystem)
+      : `Houses need the birth place and an exact birth time (house system on file: ${houseSystem}).`
+  };
+}
+
+/** 84.467 → "24°28'" within its sign (no seconds: compact for the model). */
+const dm = (lon) => {
+  const w = ((lon % 30) + 30) % 30;
+  let d = Math.floor(w), m = Math.round((w - d) * 60);
+  if (m === 60) { d += 1; m = 0; }
+  return `${d}°${String(m).padStart(2, '0')}'`;
+};
+
+function housesSummary(h, requested) {
+  return {
+    system: h.system,
+    ...(h.system !== requested
+      ? { note: `${requested} houses are not defined here (${h.fallbackReason || 'unavailable'}), so these are whole-sign.` }
+      : {}),
+    // Whole Sign cusps all sit at 0° of their sign: the sign is the whole answer.
+    cusps: h.cusps.map(c => `${c.house}: ${signName(c.sign)}${h.system === 'whole-sign' ? '' : ` ${dm(c.longitude)}`}`)
+  };
+}
+
+/**
+ * Western transits to the natal tropical chart on `date` (noon UTC):
+ * where each transiting planet is (and which natal house it crosses), then
+ * the tightest transit-to-natal aspects, applying or separating.
+ */
+export function tropicalTransitsSummary(natal, date, { limit = 12, withHouses = true } = {}) {
+  const t = calculateAstrologyTransits(natal, date, 0, { transitHour: 12 });
+  const house = (h) => (withHouses && h ? `, natal house ${h}` : '');
+  return {
+    zodiac: 'tropical',
+    transitDate: t.transitDate,
+    at: '12:00 UTC',
+    positions: Object.fromEntries(Object.entries(t.positions).map(([k, p]) =>
+      [k, `${signName(p.sign)} ${dm(p.longitude)}${p.retrograde ? ' retrograde' : ''}${house(p.transitHouse)}`])),
+    aspects: t.aspects.slice(0, limit).map(x =>
+      `${x.transitPlanet} ${x.aspect} natal ${x.natalPlanet} (orb ${x.orb}°, ${x.applying ? 'applying' : 'separating'})`)
   };
 }
 
@@ -253,40 +299,33 @@ export function acgSummary(acg, { location, orb = 2, timeUnknown = false } = {})
 const GK_ORDER = ['sun', 'earth', 'northNode', 'southNode', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
 
 /**
- * Cross-lens weave: for each planet at the birth moment, where it sits in
- * the tropical and sidereal zodiacs, which Human Design gate.line it
- * activates (personality / conscious side), and that gate's Gene Key.
+ * Cross-lens weave from natalengine's calculateFullProfile: for each planet
+ * (Earth included) where it sits in the tropical zodiac (with its house when
+ * place and time are known) and the sidereal one, which Human Design
+ * gate.line it activates on each side, and that gate's Gene Key.
  */
-export function wovenMap(hd, astro, vedic) {
-  const ayan = vedic?.ayanamsa?.value;
-  const tropicalPlace = (p) => {
-    if (p === 'sun' || p === 'moon') return astro[p];
-    if (p === 'northNode') return astro.nodes?.north;
-    if (p === 'southNode') return astro.nodes?.south;
-    return astro.planets?.[p];
-  };
+export function wovenMap(b, houseSystem = 'whole-sign') {
+  const placed = !b.timeUnknown && b.lat != null && b.lon != null;
+  const p = calculateFullProfile(b.birthDate, b.birthHour, b.utcOffset, placed ? b.lat : null, placed ? b.lon : null, {
+    systems: ['human_design', 'gene_keys', 'tropical', 'sidereal'], houseSystem
+  });
   const out = {};
-  for (const p of GK_ORDER) {
-    const g = hd.gates.personality[p];
-    if (!g) continue;
-    const row = { hd: `${g.gate}.${g.line}` };
-    const t = p === 'earth' ? null : tropicalPlace(p);
-    const lon = t?.longitude ?? (p === 'earth' ? hd.positions?.personality?.earth?.longitude : undefined) ?? g.longitude;
-    if (t) row.tropical = `${signName(t.sign)} ${t.degree || ''}`.trim();
-    else if (p === 'earth' && hd.positions?.personality?.earth) row.tropical = `${hd.positions.personality.earth.sign} ${hd.positions.personality.earth.degree}`;
-    if (typeof lon === 'number' && typeof ayan === 'number') {
-      const sid = ((lon - ayan) % 360 + 360) % 360;
-      const rashi = getRashi(sid);
-      const nak = getNakshatra(sid);
-      row.sidereal = `${rashi.name} ${Math.floor(rashi.degreeInSign)}° · ${nak.name} ${nak.pada}`;
-    }
-    const gk = GENE_KEY_DESCRIPTIONS[g.gate];
-    if (gk) row.geneKey = `${g.gate}: ${gk.shadow} → ${gk.gift} → ${gk.siddhi}`;
-    out[p] = row;
+  for (const k of GK_ORDER) {
+    const r = p.woven.planets[k];
+    if (!r?.humanDesign?.personality) continue;
+    const per = r.humanDesign.personality, des = r.humanDesign.design;
+    const row = { hd: `${per.gate}.${per.line}` };
+    if (des) row.design = `${des.gate}.${des.line}`;
+    if (r.tropical) row.tropical = `${r.tropical.sign} ${r.tropical.degree}${r.tropical.house ? ` · house ${r.tropical.house}` : ''}`;
+    if (r.sidereal) row.sidereal = `${r.sidereal.rashi} ${r.sidereal.degree} · ${r.sidereal.nakshatra} ${r.sidereal.pada}`;
+    const gk = r.geneKey?.personality;
+    if (gk) row.geneKey = `${gk.key}: ${gk.shadow} → ${gk.gift} → ${gk.siddhi}`;
+    out[k] = row;
   }
   return {
-    note: 'One birth moment, four lenses: each row is the same planet (Human Design here is the Personality, conscious side). Design-side (pre-natal) activations come with the human_design lens.',
-    ayanamsa: vedic?.ayanamsa?.formatted,
+    note: 'One birth moment, four lenses: each row is the same planet. hd is the Personality (conscious) gate.line, design the Design (pre-natal) one; the Gene Key follows the Personality gate. Earth is the point opposite the Sun.',
+    ayanamsa: p.sidereal?.ayanamsa?.formatted,
+    ...(placed ? { houseSystem: p.meta.houseSystem } : {}),
     planets: out
   };
 }
@@ -305,16 +344,16 @@ export function computeLenses(b, lenses, { houseSystem = 'whole-sign', location 
   const lat = b.lat ?? null;
   const lon = b.lon ?? null;
   const memo = {};
-  const astro = () => memo.astro ||= calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, lat, lon);
+  const astro = () => memo.astro ||= calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, lat, lon, { houseSystem });
   const vedic = () => memo.vedic ||= calculateVedic(b.birthDate, b.birthHour, b.utcOffset, lat, lon);
   const parts = {};
   for (const lens of lenses) {
     if (lens === 'gene_keys') parts.gene_keys = geneKeysSummary(calculateGeneKeys(hd));
-    else if (lens === 'tropical') parts.tropical = tropicalSummary(astro(), houseSystem);
+    else if (lens === 'tropical') parts.tropical = tropicalSummary(astro(), houseSystem, { timeUnknown: b.timeUnknown });
     else if (lens === 'sidereal') parts.sidereal = siderealSummary(vedic(), now);
     else if (lens === 'astrocartography') {
       parts.astrocartography = acgSummary(calculateAstroCartography(b.birthDate, b.birthHour, b.utcOffset), { location, orb, timeUnknown: b.timeUnknown });
-    } else if (lens === 'woven') parts.woven = wovenMap(hd, astro(), vedic());
+    } else if (lens === 'woven') parts.woven = wovenMap(b, houseSystem);
   }
   return { hd, parts };
 }

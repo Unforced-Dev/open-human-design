@@ -59,7 +59,8 @@ import {
   COMPARE_SYSTEMS,
   hdConnection,
   astroConnection,
-  gkConnection
+  gkConnection,
+  tropicalTransitsSummary
 } from './lenses.js';
 
 export { FREE_UNITS_PER_MONTH };
@@ -453,6 +454,28 @@ function checkLocation(l, label) {
 const camel = (k) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
 /** Saved lens preferences for a signed-in caller with charts:read, else null. */
+/** Lenses get_transits speaks (plus the same "astrology" alias as compute_chart). */
+const TRANSIT_SYSTEMS = ['human_design', 'tropical', 'astrology'];
+
+function hdTransits(b, d) {
+  const chart = calculateHumanDesign(b.birthDate, b.birthHour, b.utcOffset);
+  const t = calculateHDTransits(chart, d);
+  return {
+    natalType: chart.type.name,
+    transitSun: `Gate ${t.highlights.sun.gate}.${t.highlights.sun.line} — ${t.highlights.sun.gateName}`,
+    transitMoon: `Gate ${t.highlights.moon.gate}.${t.highlights.moon.line} — ${t.highlights.moon.gateName}`,
+    channelCompletions: t.channelCompletions.map(c => ({
+      channel: `${c.channel} (${c.gates.join('-')})`,
+      how: c.natalGate
+        ? `natal Gate ${c.natalGate} completed by transit Gate ${c.transitGate} (${c.transitPlanet})`
+        : 'pure transit channel',
+      significance: c.significance
+    })),
+    temporarilyDefinedCenters: t.temporarilyDefinedCenters.map(c => ({ center: c.centerName, theme: c.theme })),
+    reinforcedGates: t.reinforcedGates.slice(0, 8).map(g => `Gate ${g.gate} — ${g.gateName}`)
+  };
+}
+
 async function preferencesFor(ctx) {
   if (!ctx?.userId || !ctx?.env?.DB || !hasScope(ctx, 'charts:read')) return null;
   try {
@@ -470,7 +493,7 @@ const TOOLS = [
   {
     name: 'compute_chart',
     _meta: { ui: { resourceUri: CHART_WIDGET_URI }, 'ui/resourceUri': CHART_WIDGET_URI },
-    description: 'Compute a person\'s chart through one or more lenses and show the bodygraph. Lenses (systems): "human_design" (type, authority, profile, centers, channels, variable), "gene_keys" (Shadow→Gift→Siddhi sequences), "tropical" (Western astrology; alias "astrology"), "sidereal" (Vedic/Jyotish, Lahiri ayanamsa: rashis, Moon nakshatra + pada, current and upcoming Vimshottari dashas; alias "vedic"), "astrocartography" (where each planet\'s MC/IC/ASC/DSC line falls; pass location for a report on one place), "woven" (one row per planet across all lenses). Omit systems to use the person\'s saved lens preferences (signed-in users; Human Design otherwise). Rising, lagna and houses need the birth place. The bodygraph renders automatically as an inline visual panel when Human Design, Gene Keys or woven are included (do NOT also paste an image or SVG). image defaults to "auto" (panel + link, ~zero extra tokens); "svg"/"png"/"both" add a fallback image for clients without panels, "none" is data + link only.',
+    description: 'Compute a person\'s chart through one or more lenses and show the bodygraph. Lenses (systems): "human_design" (type, authority, profile, centers, channels, variable), "gene_keys" (Shadow→Gift→Siddhi sequences), "tropical" (Western astrology; alias "astrology"), "sidereal" (Vedic/Jyotish, Lahiri ayanamsa: rashis, Moon nakshatra + pada, current and upcoming Vimshottari dashas; alias "vedic"), "astrocartography" (where each planet\'s MC/IC/ASC/DSC line falls; pass location for a report on one place), "woven" (one row per planet across all lenses). Omit systems to use the person\'s saved lens preferences (signed-in users; Human Design otherwise). Rising, lagna and houses need the birth place; tropical houses are Whole Sign or Placidus (houseSystem, default the saved preference, else whole-sign), with each planet\'s house. The bodygraph renders automatically as an inline visual panel when Human Design, Gene Keys or woven are included (do NOT also paste an image or SVG). image defaults to "auto" (panel + link, ~zero extra tokens); "svg"/"png"/"both" add a fallback image for clients without panels, "none" is data + link only.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -481,12 +504,13 @@ const TOOLS = [
           description: 'Lenses to compute. Default: the user\'s saved preferences, else ["human_design"].'
         },
         detail: { type: 'string', enum: ['summary', 'full'], description: 'full adds per-planet color/tone/base substructure and gate keynotes (Human Design)' },
+        houseSystem: { type: 'string', enum: HOUSE_SYSTEMS, description: 'Tropical house system. Default: the user\'s saved preference, else whole-sign. Placidus falls back to whole-sign near the poles (the result says so).' },
         location: LOCATION_SCHEMA,
         image: { type: 'string', enum: ['auto', 'none', 'svg', 'png', 'both'], description: 'How to surface the bodygraph. "auto" (default): rely on the inline visual panel (MCP App) + a text link — ~zero tokens, nothing for you to render. "svg"/"png"/"both": ALSO embed image bytes in the result for clients that lack panel support (svg = artifact markup you render verbatim; png = raster block). "none": data + link only. The panel renders regardless; these modes just add a fallback image.' }
       },
       required: ['birth']
     },
-    async handler({ birth, systems, detail = 'summary', image = 'auto', location }, ctx) {
+    async handler({ birth, systems, detail = 'summary', image = 'auto', location, houseSystem: askedHouses }, ctx) {
       const prefs = await preferencesFor(ctx);
       let source = 'requested';
       if (systems == null) {
@@ -499,7 +523,8 @@ const TOOLS = [
       const loc = checkLocation(location, 'location');
       const b = await resolveBirth(birth, 'birth', ctx);
       const wanted = normalizeSystems(systems);
-      const houseSystem = HOUSE_SYSTEMS.includes(prefs?.houseSystem) ? prefs.houseSystem : 'whole-sign';
+      if (askedHouses != null && !HOUSE_SYSTEMS.includes(askedHouses)) throw new Error(`houseSystem must be one of: ${HOUSE_SYSTEMS.join(', ')}`);
+      const houseSystem = askedHouses ?? (HOUSE_SYSTEMS.includes(prefs?.houseSystem) ? prefs.houseSystem : 'whole-sign');
       const { hd, parts } = computeLenses(b, wanted.map(w => w.lens), { houseSystem, location: loc });
 
       const out = { ...birthMeta(b), lenses: { used: wanted.map(w => w.lens), from: source } };
@@ -621,39 +646,47 @@ const TOOLS = [
   },
   {
     name: 'get_transits',
-    description: 'How current (or any date\'s) planetary transits interact with a person\'s Human Design chart: channel completions (temporary definition), temporarily defined centers, reinforced gates.',
+    description: 'How current (or any date\'s) planetary transits meet a person\'s chart. systems: "human_design" (default): channel completions (temporary definition), temporarily defined centers, reinforced gates. "tropical" (alias "astrology"): where each transiting planet sits (sign, degree, retrograde, which natal house it crosses) and the tightest transit-to-natal aspects with orb and applying/separating. Ask for both to weave them. Natal houses need the birth place and time; houseSystem defaults to the saved preference, else whole-sign.',
     inputSchema: {
       type: 'object',
       properties: {
         birth: BIRTH_INPUT_SCHEMA,
-        date: { type: 'string', description: 'YYYY-MM-DD, default today (UTC)' }
+        date: { type: 'string', description: 'YYYY-MM-DD, default today (UTC)' },
+        systems: {
+          type: 'array',
+          items: { type: 'string', enum: TRANSIT_SYSTEMS },
+          description: 'Default ["human_design"]. Add "tropical" for Western transits.'
+        },
+        houseSystem: { type: 'string', enum: HOUSE_SYSTEMS, description: 'Natal house system for the tropical lens.' }
       },
       required: ['birth']
     },
-    async handler({ birth, date }, ctx) {
+    async handler({ birth, date, systems = ['human_design'], houseSystem: askedHouses }, ctx) {
+      if (!Array.isArray(systems) || !systems.length) throw new Error(`systems must be a non-empty list of: ${TRANSIT_SYSTEMS.join(', ')}`);
+      const bad = systems.filter(x => !TRANSIT_SYSTEMS.includes(x));
+      if (bad.length) throw new Error(`Unknown transit system "${String(bad[0]).slice(0, 40)}". Use any of: ${TRANSIT_SYSTEMS.join(', ')}.`);
+      if (askedHouses != null && !HOUSE_SYSTEMS.includes(askedHouses)) throw new Error(`houseSystem must be one of: ${HOUSE_SYSTEMS.join(', ')}`);
+      const wanted = normalizeSystems(systems);
       const b = await resolveBirth(birth, 'birth', ctx);
-      const chart = calculateHumanDesign(b.birthDate, b.birthHour, b.utcOffset);
       if (date != null && (!isValidDate(date) || !isSupportedYear(date))) {
         throw new Error(`date "${String(date).slice(0, 40)}" is not a valid transit date. ${DATE_HELP} ${YEAR_HELP}`);
       }
       const d = date || new Date().toISOString().split('T')[0];
-      const t = calculateHDTransits(chart, d);
-      return json({
-        ...birthMeta(b),
-        natalType: chart.type.name,
-        transitDate: d,
-        transitSun: `Gate ${t.highlights.sun.gate}.${t.highlights.sun.line} — ${t.highlights.sun.gateName}`,
-        transitMoon: `Gate ${t.highlights.moon.gate}.${t.highlights.moon.line} — ${t.highlights.moon.gateName}`,
-        channelCompletions: t.channelCompletions.map(c => ({
-          channel: `${c.channel} (${c.gates.join('-')})`,
-          how: c.natalGate
-            ? `natal Gate ${c.natalGate} completed by transit Gate ${c.transitGate} (${c.transitPlanet})`
-            : 'pure transit channel',
-          significance: c.significance
-        })),
-        temporarilyDefinedCenters: t.temporarilyDefinedCenters.map(c => ({ center: c.centerName, theme: c.theme })),
-        reinforcedGates: t.reinforcedGates.slice(0, 8).map(g => `Gate ${g.gate} — ${g.gateName}`)
-      });
+      const out = { ...birthMeta(b), transitDate: d };
+      for (const { lens, key } of wanted) {
+        if (lens === 'human_design') Object.assign(out, hdTransits(b, d));
+        else if (lens === 'tropical') {
+          const prefs = askedHouses ? null : await preferencesFor(ctx);
+          const houseSystem = askedHouses ?? (HOUSE_SYSTEMS.includes(prefs?.houseSystem) ? prefs.houseSystem : 'whole-sign');
+          const placed = !b.timeUnknown && b.lat != null && b.lon != null;
+          const natal = calculateAstrology(b.birthDate, b.birthHour, b.utcOffset, b.lat ?? null, b.lon ?? null, { houseSystem });
+          out[camel(key)] = {
+            ...tropicalTransitsSummary(natal, d, { withHouses: placed }),
+            ...(placed ? { houseSystem: natal.houses?.system } : { houses: 'Natal houses need the birth place and an exact birth time.' })
+          };
+        }
+      }
+      return json(out);
     }
   },
   {
@@ -770,7 +803,7 @@ const PERSONAL_TOOLS = [
   {
     name: 'get_preferences',
     scope: 'charts:read',
-    description: 'The user\'s saved lens preferences from the Open Human Design app: their default lens, which lenses they like for each context (e.g. self, connection, team), and their house system. Use it to choose systems for compute_chart / compare_charts the way they would. compute_chart already uses the "self" lenses when you omit systems. Free (not metered).',
+    description: 'The user\'s saved lens preferences from the Open Human Design app: their default lens, which lenses they like for each context (self, timing, relationships, places), and their house system. Use it to choose systems for compute_chart / compare_charts the way they would. compute_chart already uses the "self" lenses when you omit systems. Free (not metered).',
     inputSchema: { type: 'object', properties: {} },
     async handler(_args, ctx) {
       const preferences = await readPreferences(ctx.env.DB, ctx.userId);
