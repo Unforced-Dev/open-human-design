@@ -84,3 +84,11 @@ test('every failure gets a calm message; limits and outages point to MCP', () =>
   assert.match(guideError(0, null).message, /Couldn't reach the guide/);
   assert.match(guideError(502, null).message, /couldn't answer/);
 });
+
+test('a long earlier answer is cut to what the Worker takes back, so follow-ups still go through', () => {
+  const msgs = [{ role: 'user', content: 'q1' }, { role: 'assistant', content: 'x'.repeat(9000), mode: 'live' }, { role: 'user', content: 'q2' }];
+  const body = guideRequest({ birth: SAM, lenses: ['human_design'], houseSystem: 'whole-sign', messages: msgs });
+  assert.deepEqual(Object.keys(body.messages[1]), ['role', 'content']);
+  const v = validateGuideRequest(body);
+  assert.ok(v.ok, v.error);
+});

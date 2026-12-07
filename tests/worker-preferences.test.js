@@ -111,3 +111,14 @@ test('PUT merges by field: a house-system toggle keeps the saved lenses', async 
   assert.deepEqual(cleared.preferences.contextLenses, {});
   assert.equal(cleared.preferences.defaultLens, 'woven');
 });
+
+test('a row saved under the old, looser rules still reads: unknown contexts are dropped, the rest kept', async () => {
+  const db = createD1();
+  db.addUser('u-old');
+  await db.prepare('INSERT INTO user_preferences (user_id, prefs_json, updated_at) VALUES (?1, ?2, ?3)')
+    .bind('u-old', JSON.stringify({ defaultLens: 'sidereal', houseSystem: 'placidus', contextLenses: { self: ['woven'], work: ['tropical'], connection: ['gene_keys'] } }), '2026-11-01T00:00:00.000Z').run();
+  const p = await readPreferences(db, 'u-old');
+  assert.deepEqual(p, { defaultLens: 'sidereal', houseSystem: 'placidus', contextLenses: { self: ['woven'], relationships: ['gene_keys'] }, updatedAt: '2026-11-01T00:00:00.000Z' });
+  // Incoming PUTs stay strict.
+  assert.equal(validatePreferences({ contextLenses: { work: ['tropical'] } }).ok, false);
+});

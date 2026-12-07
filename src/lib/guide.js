@@ -12,6 +12,8 @@ import { lensData, wovenSynthesis } from './lenses.js';
 /** Turns per request (worker/guide.js MAX_TURNS): the last ones, starting with a question. */
 export const MAX_TURNS = 10;
 export const MAX_QUESTION_CHARS = 1500;
+/** Longest earlier answer the Worker takes back (worker/guide.js MAX_ASSISTANT_CHARS). */
+export const MAX_ASSISTANT_CHARS = 4000;
 
 /** App birth (src/lib/chartdata.js shape) → the guide's birth input. */
 export function guideBirth(birth) {
@@ -31,7 +33,11 @@ export function guideBirth(birth) {
 export function windowMessages(messages, max = MAX_TURNS) {
   let out = messages.slice(-max);
   while (out.length && out[0].role !== 'user') out = out.slice(1);
-  return out;
+  // Only role and text go back; a long earlier answer is cut to what the Worker accepts.
+  return out.map(m => ({
+    role: m.role,
+    content: m.role === 'assistant' && m.content.length > MAX_ASSISTANT_CHARS ? `${m.content.slice(0, MAX_ASSISTANT_CHARS - 1)}…` : m.content
+  }));
 }
 
 /** The POST /api/guide body. The Worker computes the chart; we only send birth data. */

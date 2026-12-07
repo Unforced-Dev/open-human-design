@@ -7,7 +7,7 @@
 
 import { esc } from '../../lib/format.js';
 import { dt } from '../../lib/details.js';
-import { wovenSynthesis } from '../../lib/lenses.js';
+import { wovenSynthesis, housesFor } from '../../lib/lenses.js';
 import { getPreferences, savePreferences, HOUSE_LABELS } from '../../lib/preferences.js';
 import { lensHead, timeNote } from './common.js';
 
@@ -34,6 +34,7 @@ export function renderWoven(container, data, { prefs }) {
   const cols = defaultColumns(prefs);
   const syn = wovenSynthesis(data);
   const rows = data.woven(prefs.houseSystem);
+  const drawn = housesFor(data.astrology(prefs.houseSystem), prefs.houseSystem, { anglesKnown: data.anglesKnown });
   const hd = syn.humanDesign, gk = syn.geneKeys, tr = syn.tropical, sd = syn.sidereal;
   const moonNak = sd.moon?.nakshatra;
 
@@ -94,7 +95,7 @@ export function renderWoven(container, data, { prefs }) {
           ${cell('gene_keys', 'Gene Keys', r.geneKey ? `<span class="wv-main">Key ${r.geneKey.key}.${r.geneKey.line}</span><span class="wv-sub">${esc(r.geneKey.shadow)} → ${esc(r.geneKey.gift)} → ${esc(r.geneKey.siddhi)}</span>` : '<span class="wv-sub">—</span>')}
         </button>`).join('')}
     </div>
-    <p class="lens-foot">Tropical measures the zodiac from the seasons; Sidereal from the stars (Lahiri). Human Design and Gene Keys read the same tropical positions as 64 gates. Earth is the point opposite the Sun.${data.anglesKnown ? ` Houses are ${esc(HOUSE_LABELS[prefs.houseSystem])}.` : ''}</p>`;
+    <p class="lens-foot">Tropical measures the zodiac from the seasons; Sidereal from the stars (Lahiri). Human Design and Gene Keys read the same tropical positions as 64 gates. Earth is the point opposite the Sun.${drawn ? ` Houses are ${esc(HOUSE_LABELS[drawn.system])}${drawn.fallbackReason ? ` (${esc(HOUSE_LABELS[drawn.requested])} can't be drawn for this birthplace)` : ''}.` : ''}</p>`;
 
   // A column chip edits the Self lenses; the preference listener re-renders.
   container.querySelectorAll('[data-wv-col]').forEach(b => b.addEventListener('click', () => {

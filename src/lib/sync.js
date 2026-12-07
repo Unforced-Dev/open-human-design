@@ -170,39 +170,55 @@ const prefsDirty = () => { try { return localStorage.getItem(PREFS_DIRTY_KEY) ==
 const setPrefsDirty = (on) => { try { on ? localStorage.setItem(PREFS_DIRTY_KEY, '1') : localStorage.removeItem(PREFS_DIRTY_KEY); } catch { /* private mode */ } };
 const wirePrefs = (p) => ({ defaultLens: p.defaultLens, houseSystem: p.houseSystem, contextLenses: p.contextLenses });
 
-let prefsBusy = null;
+let prefsBusy = null;   // the run in flight
+let prefsAgain = false; // asked for while a run was in flight: that run goes round once more
+
+/**
+ * One run: push while this device has unpushed changes, else pull the
+ * account's copy. Loops until nothing is left to push, so a change made
+ * mid-run is not left waiting for the next focus.
+ */
 export function syncPreferences() {
   if (!syncAvailable) return Promise.resolve(false);
-  if (prefsBusy) return prefsBusy;
-  prefsBusy = (async () => {
+  if (prefsBusy) { prefsAgain = true; return prefsBusy; }
+  const run = (async () => {
     try {
-      if (prefsDirty()) {
-        setPrefsDirty(false); // a change made while this PUT is in flight marks it dirty again
-        const res = await api('/api/preferences', { method: 'PUT', body: JSON.stringify(wirePrefs(getPreferences())) });
-        // Adopt the server's timestamp without re-rendering anything.
-        if (!prefsDirty() && res?.preferences?.updatedAt) savePreferences({}, { source: 'remote', updatedAt: res.preferences.updatedAt, quiet: true });
-        return true;
-      }
-      const { preferences: remote } = await api('/api/preferences');
-      const local = getPreferences();
-      if (!remote) {
-        // Nothing saved on the account yet: offer it what this device chose (if anything).
-        if (local.updatedAt) { setPrefsDirty(true); prefsBusy = null; return syncPreferences(); }
-        return true;
-      }
-      if (!prefsDirty() && remote.updatedAt !== local.updatedAt) {
-        savePreferences(wirePrefs(remote), { source: 'remote', updatedAt: remote.updatedAt });
+      for (let round = 0; round < 4; round++) {
+        prefsAgain = false;
+        if (prefsDirty()) {
+          setPrefsDirty(false); // a change made while this PUT is in flight marks it dirty again
+          let res;
+          try {
+            res = await api('/api/preferences', { method: 'PUT', body: JSON.stringify(wirePrefs(getPreferences())) });
+          } catch (e) {
+            // Offline, a server error or a rate limit: keep it for later. A 4xx is a rejection: drop it.
+            if (e.status === undefined || e.status >= 500 || e.status === 429) setPrefsDirty(true);
+            throw e;
+          }
+          // Adopt the server's timestamp without re-rendering anything.
+          if (!prefsDirty() && res?.preferences?.updatedAt) savePreferences({}, { source: 'remote', updatedAt: res.preferences.updatedAt, quiet: true });
+        } else {
+          const { preferences: remote } = await api('/api/preferences');
+          const local = getPreferences();
+          if (!remote) {
+            // Nothing saved on the account yet: offer it what this device chose (if anything).
+            if (local.updatedAt) setPrefsDirty(true);
+          } else if (!prefsDirty() && remote.updatedAt !== local.updatedAt) {
+            savePreferences(wirePrefs(remote), { source: 'remote', updatedAt: remote.updatedAt });
+          }
+        }
+        if (!prefsDirty() && !prefsAgain) return true;
       }
       return true;
     } catch (e) {
-      if (e.status !== undefined && e.status < 500 && e.status !== 429) setPrefsDirty(false); // rejected: don't retry forever
       console.warn('preferences sync failed:', e.message);
       return false;
     } finally {
-      prefsBusy = null;
+      if (prefsBusy === run) prefsBusy = null;
     }
   })();
-  return prefsBusy;
+  prefsBusy = run;
+  return run;
 }
 
 let prefsTimer = null;

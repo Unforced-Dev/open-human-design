@@ -453,7 +453,6 @@ function checkLocation(l, label) {
 
 const camel = (k) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 
-/** Saved lens preferences for a signed-in caller with charts:read, else null. */
 /** Lenses get_transits speaks (plus the same "astrology" alias as compute_chart). */
 const TRANSIT_SYSTEMS = ['human_design', 'tropical', 'astrology'];
 
@@ -476,6 +475,7 @@ function hdTransits(b, d) {
   };
 }
 
+/** Saved lens preferences for a signed-in caller with charts:read, else null. */
 async function preferencesFor(ctx) {
   if (!ctx?.userId || !ctx?.env?.DB || !hasScope(ctx, 'charts:read')) return null;
   try {
@@ -661,7 +661,8 @@ const TOOLS = [
       },
       required: ['birth']
     },
-    async handler({ birth, date, systems = ['human_design'], houseSystem: askedHouses }, ctx) {
+    async handler({ birth, date, systems: askedSystems, houseSystem: askedHouses }, ctx) {
+      const systems = askedSystems ?? ['human_design']; // null and undefined both mean the default
       if (!Array.isArray(systems) || !systems.length) throw new Error(`systems must be a non-empty list of: ${TRANSIT_SYSTEMS.join(', ')}`);
       const bad = systems.filter(x => !TRANSIT_SYSTEMS.includes(x));
       if (bad.length) throw new Error(`Unknown transit system "${String(bad[0]).slice(0, 40)}". Use any of: ${TRANSIT_SYSTEMS.join(', ')}.`);

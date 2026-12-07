@@ -20,7 +20,8 @@ import { dt } from '../lib/details.js';
 
 // Which lens the Transits tab reads in: the Timing preference picks the first.
 const TRANSIT_LENSES = ['human_design', 'tropical'];
-let transitLens = null;
+let transitLens = null;     // the lens on screen
+let transitLensChosen = false; // a click this session wins over the Timing preference
 let astroContext = null; // { data, chart, geneKeys, houseSystem, transits } on screen
 
 registerScope('astro-transit', {
@@ -67,6 +68,7 @@ export function setupTransitView() {
   document.querySelectorAll('[data-transit-lens]').forEach(b => b.addEventListener('click', () => {
     if (transitLens === b.dataset.transitLens) return;
     transitLens = b.dataset.transitLens;
+    transitLensChosen = true;
     closeDetail();
     renderTransits();
   }));
@@ -126,6 +128,8 @@ export function renderTransits() {
     choiceLabel.hidden = true;
     document.getElementById('transit-bodygraph').replaceChildren();
     document.getElementById('transit-content').replaceChildren();
+    document.getElementById('transit-astro').replaceChildren();
+    astroContext = null;
     closeDetail(); // nothing on screen for an open item to belong to
     return;
   }
@@ -138,7 +142,7 @@ export function renderTransits() {
   status.textContent = `${date} · ${time} · ${zone} (${formatTransitOffset(selected.offset)}) · ${new Date(selected.instant).toISOString().replace('.000Z', 'Z')}`;
   const [transitDate, engineOffset] = engineTransitArguments(selected.instant);
 
-  transitLens ||= lensForContext('timing', TRANSIT_LENSES, 'human_design');
+  if (!transitLensChosen) transitLens = lensForContext('timing', TRANSIT_LENSES, 'human_design');
   const astro = transitLens === 'tropical';
   document.querySelectorAll('[data-transit-lens]').forEach(b => {
     const on = b.dataset.transitLens === transitLens;

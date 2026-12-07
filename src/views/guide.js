@@ -40,7 +40,7 @@ export function openGuide({ lens = null } = {}) {
 }
 
 function freshState(key, lens = null) {
-  return { key, messages: [], lenses: seedLenses(lens), compareId: '', place: null, busy: false, note: null };
+  return { key, id: Symbol('conversation'), messages: [], lenses: seedLenses(lens), compareId: '', place: null, busy: false, note: null };
 }
 
 export function setupGuideView({ onConnect } = {}) {
@@ -55,7 +55,7 @@ export function setupGuideView({ onConnect } = {}) {
       e.stopPropagation(); // the header popover closes on outside clicks; this one opens it
       return openConnect();
     }
-    if (e.target.closest('[data-guide-new]')) {
+    if (e.target.closest('[data-guide-new]') && !state.busy) {
       state = freshState(state.key);
       return renderGuideView();
     }
@@ -114,7 +114,7 @@ async function ask(question) {
     place: state.lenses.includes('astrocartography') ? state.place : null,
     messages: state.messages
   });
-  const key = state.key;
+  const conversation = state.id;
   let status = 0, data = null;
   try {
     const res = await fetch(`${API || ''}/api/guide`, {
@@ -128,7 +128,7 @@ async function ask(question) {
   } catch {
     status = 0;
   }
-  if (!state || state.key !== key) return; // the person changed while we waited
+  if (!state || state.id !== conversation) return; // a new person or conversation since we asked
   state.busy = false;
   if (status === 200 && data?.ok && typeof data.answer === 'string') {
     state.messages.push({
@@ -210,7 +210,7 @@ export function renderGuideView({ keepForm = false } = {}) {
         <label class="visually-hidden" for="guide-question">Your question</label>
         <textarea id="guide-question" rows="2" maxlength="${MAX_QUESTION_CHARS}" placeholder="Ask about ${esc(who === 'This chart' ? 'this chart' : `${who}'s chart`)}…" ${state.busy ? 'disabled' : ''}></textarea>
         <div class="gf-actions">
-          ${state.messages.length ? '<button type="button" class="link-button" data-guide-new>New conversation</button>' : '<span></span>'}
+          ${state.messages.length && !state.busy ? '<button type="button" class="link-button" data-guide-new>New conversation</button>' : '<span></span>'}
           <button type="submit" class="btn-primary" ${state.busy ? 'disabled' : ''}>Ask</button>
         </div>
         ${lastAnswer?.remaining?.hour != null ? `<p class="gf-left">${esc(String(lastAnswer.remaining.hour))} questions left this hour</p>` : ''}
