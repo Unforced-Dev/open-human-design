@@ -23,7 +23,7 @@ Brief: BRIEF-T-600-integrate-and-video.md (not committed). Folds in the notes of
 - Ask your chart (Open Beta): src/views/guide.js + src/lib/guide.js, nav item, chart-header
   link, MCP companion card, 429/503 handling, preview-mode note.
 - Tablet header: wraps up to 720 px, tighter 721–900 px (six nav items).
-- Tests: 218 unit; tests/beta-e2e.mjs 28 and multi-lens-e2e 53 browser checks on wrangler
+- Tests: 221 unit; tests/beta-e2e.mjs 28 and multi-lens-e2e 53 browser checks on wrangler
   dev; guide-e2e (mock) all pass; security-probe 0 open.
 - Video: walkthrough/multi-lens-beta/ohd-multi-lens-beta.mp4 (untracked, 5.3 MB).
 
