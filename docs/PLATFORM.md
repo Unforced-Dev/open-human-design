@@ -146,10 +146,10 @@ BirthInput = { birthDate, birthTime?, place? }        // place geocoded + tz-res
 
 | Tool | Intent it answers | Metered |
 |---|---|---|
-| `compute_chart({birth, systems?, detail?, location?})` | "What's the chart for someone born …?" — lenses `human_design`, `gene_keys`, `tropical` (alias `astrology`), `sidereal` (alias `vedic`: Lahiri, nakshatra + pada, Vimshottari dashas), `astrocartography`, `woven` (one row per planet across lenses). No `systems` → the user's saved self lenses (`/api/preferences`), else HD | 1 unit |
+| `compute_chart({birth, systems?, detail?, location?, houseSystem?})` | "What's the chart for someone born …?" — lenses `human_design`, `gene_keys`, `tropical` (alias `astrology`; Whole Sign or Placidus cusps and each planet's house when place and time are known), `sidereal` (alias `vedic`: Lahiri, nakshatra + pada, Vimshottari dashas), `astrocartography`, `woven` (natalengine's woven profile: one row per planet incl. Earth, with Design gate and house). No `systems` → the user's saved self lenses (`/api/preferences`), else HD; no `houseSystem` → the saved one, else Whole Sign | 1 unit |
 | `get_astrocartography({birth, locations?, orb?})` | "Where in the world do my lines run? What about Lisbon?" — MC/IC/ASC/DSC lines, up to 5 place reports | 1 unit |
 | `compare_charts({personA, personB, systems?})` | "How do these two people fit?" — HD typed connection channels + composite by default; `astrology` adds synastry, `gene_keys` shared keys + programming partners | 1 unit |
-| `get_transits({birth, date?})` | "What's the weather over this chart today?" | 1 unit |
+| `get_transits({birth, date?, systems?, houseSystem?})` | "What's the weather over this chart today?" — `human_design` (default): channel completions, defined centers; `tropical` (alias `astrology`): transiting planets with the natal house they cross, tightest transit-to-natal aspects (orb, applying/separating) | 1 unit |
 | `analyze_team({members[]})` | "How does this group work?" — Penta roles | 1 unit |
 | `get_descriptions({gates?, channels?, centers?})` | "Tell me more about Gate 34" — follow-up depth without recomputing | free |
 
@@ -313,8 +313,10 @@ away (the Worker swaps its storage adapter; the tool contract never changes).
 
 `POST /api/guide` answers a visitor's question about their own chart inside the app. The
 Worker holds no model key: it computes the chart itself with natalengine (client-sent
-interpretations are ignored), writes a compact `[CHART CONTEXT]` block (< 6,000 chars;
-astrocartography curves and woven rows are trimmed first) in front of the first question,
+interpretations are ignored), writes a compact `[CHART CONTEXT]` block (≤ 7,500 chars, so with a 1,500-char question it
+stays well under the gateway's 12,000 per message; with the tropical lens it carries today's
+transits; astrocartography curves, then those transits, then the woven rows are trimmed first)
+in front of the first question,
 and calls the shared **haiku-gateway** server to server:
 
 ```
@@ -329,12 +331,20 @@ no session → anon. A burst brake (6 a minute per account, or per IP when signe
 the gateway's own budgets. `GET /api/guide-context.txt` is the grounding reference the
 gateway uses as the openhd system prompt (cross-system translation, honesty rules).
 
+In the app, **Ask** (`src/views/guide.js`) sends `{ birth, compareBirth?, lenses, houseSystem,
+location?, messages }` (the last ten turns), escapes the answer before laying it out, shows the
+disclaimer under it, and answers 429/503 with a calm line pointing to the free MCP connection.
+
 Modes: `AI_GUIDE_MODE=mock` answers from the computed chart with no model (local/preview).
 Without `AI_GATEWAY_URL` + `AI_GATEWAY_KEY` and not in mock mode, the endpoint returns
 `503 not_configured` — production never serves mock text by accident.
 
 Lens preferences: `GET/PUT /api/preferences` (session) store `{ defaultLens, houseSystem,
 contextLenses, updatedAt }` in `user_preferences` (migration 0005, 4 KB cap; PUT merges by
-field, a field sent replaces that field whole). The MCP
+field, a field sent replaces that field whole). Contexts are `self`, `timing`,
+`relationships`, `places` on both sides (older names such as `connection`, `team`, `transits`
+are read as those). The app syncs them for signed-in users (`src/lib/sync.js`: a local change
+is PUT, otherwise the account's copy wins when it differs); signed-out use stays on the device
+with no calls. The MCP
 connector reads them: `compute_chart` without `systems` uses `contextLenses.self`, then
 `defaultLens`, then Human Design; `get_preferences` returns them.
