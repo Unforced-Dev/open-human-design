@@ -65,7 +65,7 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
       const accountNote = syncAvailable && signedIn === false
         ? 'Saved people to an account? <button type="button" id="retire-open-sync" class="link-button">Sign in</button> first to bring them too.'
         : account === 'failed'
-          ? 'Couldn’t reach your account, so people you added on another device may be missing. <button type="button" id="retire-retry" class="link-button">Try again</button>'
+          ? 'Couldn’t finish checking your account, so some of its people may be missing here. <button type="button" id="retire-retry" class="link-button">Try again</button>'
           : signedIn === null || account === 'checking' ? 'Checking your account…' : '';
       const accountLine = accountNote && `<p class="retire-modal-note" role="status">${accountNote}</p>`;
       dialog.innerHTML = `
