@@ -28,6 +28,20 @@ function toObcPerson(p) {
   };
 }
 
+/**
+ * People saved here plus the account's. For someone in both, the later edit; but a copy here that lost its
+ * place or UTC offset (an earlier sync dropped offsets typed by hand) takes the account's.
+ */
+export function mergePeople(here, account) {
+  const byId = new Map(here.map(p => [p.id, p]));
+  for (const theirs of account) {
+    const ours = byId.get(theirs.id);
+    if (!ours || String(theirs.updatedAt) > String(ours.updatedAt)) byId.set(theirs.id, theirs);
+    else if (!ours.location) byId.set(theirs.id, { ...ours, location: theirs.location });
+  }
+  return [...byId.values()];
+}
+
 export function buildExport(profiles, now = new Date()) {
   return {
     version: 1,

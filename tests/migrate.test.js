@@ -6,7 +6,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildExport, buildHandoffUrl, exportFilename } from '../src/lib/migrate.js';
+import { buildExport, buildHandoffUrl, exportFilename, mergePeople } from '../src/lib/migrate.js';
 import { handleSeoPage } from '../worker/seo.js';
 
 const MAYA = {
@@ -58,6 +58,20 @@ test('no link when there is nobody, or too many to fit', () => {
   assert.equal(buildHandoffUrl([]), null);
   assert.ok(buildHandoffUrl(Array(20).fill(MAYA)));
   assert.equal(buildHandoffUrl(Array(200).fill(MAYA)), null);
+});
+
+test('people here and in the account: everyone once, the later edit, and no lost UTC offset', () => {
+  const at = (day, p) => ({ ...p, updatedAt: `2026-12-${day}T00:00:00.000Z` });
+  const merged = mergePeople(
+    [at('10', MAYA), at('20', { ...DEVON, name: 'Devon Renamed', location: null }), at('10', { ...MAYA, id: 'only-here' })],
+    [at('15', { ...MAYA, birthTime: '09:20' }), at('15', DEVON), at('15', { ...MAYA, id: 'only-account' })]
+  );
+  assert.deepEqual(merged.map(p => [p.id, p.name, p.birthTime, p.location.timezone]), [
+    ['p-maya', 'Maya Example', '09:20', -6],
+    ['p-devon', 'Devon Renamed', '12:00', 5.5],
+    ['only-here', 'Maya Example', '09:15', -6],
+    ['only-account', 'Maya Example', '09:15', -6]
+  ]);
 });
 
 test('server-rendered pages carry the banner, and skip copies cached before it', async () => {

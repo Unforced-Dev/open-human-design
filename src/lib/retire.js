@@ -5,7 +5,7 @@
 
 import { listPeople } from './people.js';
 import { esc } from './format.js';
-import { OBC_ORIGIN, buildExport, buildHandoffUrl, exportFilename } from './migrate.js';
+import { OBC_ORIGIN, buildExport, buildHandoffUrl, exportFilename, mergePeople } from './migrate.js';
 
 function downloadJson(data, filename) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -18,7 +18,7 @@ function downloadJson(data, filename) {
 
 const personMeta = (p) => [p.birthDate, p.timeUnknown ? 'time unknown' : p.birthTime, p.location?.name].filter(Boolean).join(' · ');
 
-export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync }) {
+export function setupRetireBanner({ syncAvailable, isSignedIn, readAccountPeople, openSync }) {
   const trigger = document.getElementById('retire-bring-people');
   let redraw = null; // set while the dialog is open
 
@@ -45,17 +45,21 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 
     let drawn = null;
-    let account = null; // once signed in: 'checking' for people added elsewhere, then 'checked' or 'failed'
+    let account = null; // once signed in: 'checking', then 'checked' or 'failed'
+    let accountPeople = [];
     const checkAccount = async () => {
       account = 'checking';
       redraw?.();
-      account = await syncNow() ? 'checked' : 'failed';
+      const found = await readAccountPeople();
+      account = found ? 'checked' : 'failed';
+      accountPeople = found ?? [];
       redraw?.();
     };
     redraw = () => {
       const signedIn = syncAvailable ? isSignedIn() : false; // null: not known yet
       if (signedIn && !account) { checkAccount(); return; }
-      const people = listPeople();
+      const checking = signedIn === null || account === 'checking';
+      const people = mergePeople(listPeople(), accountPeople);
       const state = JSON.stringify([buildExport(people, new Date(0)), signedIn, account]);
       if (state === drawn) return; // a sync that changed nothing must not move the focus
       drawn = state;
@@ -66,7 +70,7 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
         ? 'Saved people to an account? <button type="button" id="retire-open-sync" class="link-button">Sign in</button> first to bring them too.'
         : account === 'failed'
           ? 'Couldn’t finish checking your account, so some of its people may be missing here. <button type="button" id="retire-retry" class="link-button">Try again</button>'
-          : signedIn === null || account === 'checking' ? 'Checking your account…' : '';
+          : checking ? 'Checking your account…' : '';
       const accountLine = accountNote && `<p class="retire-modal-note" role="status">${accountNote}</p>`;
       dialog.innerHTML = `
         <div class="retire-modal-head">
@@ -74,7 +78,7 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
           <button type="button" class="retire-modal-close" aria-label="Close">×</button>
         </div>
         ${people.length ? `
-          <p class="retire-modal-count">${people.length} ${noun} saved in this browser</p>
+          <p class="retire-modal-count">${people.length} ${noun} ${account === 'checked' ? 'saved in this browser or your account' : 'saved in this browser'}</p>
           <ul class="retire-people-list" tabindex="0" aria-label="Saved people">${people.map(p => `
             <li><span class="retire-person-name">${esc(p.name)}</span><span class="retire-person-meta">${esc(personMeta(p))}</span></li>`).join('')}
           </ul>
@@ -87,8 +91,8 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
             <button type="button" id="retire-download" class="${link ? 'btn-secondary' : 'btn-primary'}">Download as a file</button>
           </div>
           <p id="retire-status" class="retire-status" role="status"></p>`
-        : `
-          <p class="retire-modal-note">Nobody is saved in this browser.</p>
+        : checking ? accountLine : `
+          <p class="retire-modal-note">Nobody is saved in this browser${account === 'checked' ? ' or your account' : ''}.</p>
           ${accountLine}
           <div class="retire-modal-actions">
             <a class="btn-primary retire-btn-link" href="${OBC_ORIGIN}" target="_blank" rel="noopener">Go to Open Birth Chart →</a>
@@ -106,7 +110,7 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
         downloadJson(buildExport(people), filename);
         dialog.querySelector('#retire-status').textContent = `Saved ${filename}. Import it on the People page at openbirthchart.com.`;
       });
-      dialog.querySelector('.retire-btn-link, #retire-download').focus();
+      dialog.querySelector(checking ? '.retire-modal-close' : '.retire-btn-link, #retire-download').focus();
     };
     redraw();
   }

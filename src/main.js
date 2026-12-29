@@ -9,7 +9,7 @@
 import { computeChart, sensitivityCheck } from './lib/chartdata.js';
 import { esc } from './lib/format.js';
 import { listPeople, getPerson, savePerson, deletePerson, birthFromPerson, getLastPersonId, setLastPersonId, enableSync, setAiAccess, getAiAccess, setSharedGuest } from './lib/people.js';
-import { syncAvailable, getSessionUser, requestMagicLink, signOut, startSync, syncNow } from './lib/sync.js';
+import { syncAvailable, getSessionUser, requestMagicLink, signOut, startSync, readAccountPeople } from './lib/sync.js';
 import { setupRetireBanner } from './lib/retire.js';
 import { paramsToBirth, birthToParams, shareUrl } from './lib/share.js';
 import { setupEntryView } from './views/entry.js';
@@ -362,7 +362,7 @@ function init() {
   document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
   retireApi = setupRetireBanner({
     syncAvailable,
-    syncNow,
+    readAccountPeople,
     isSignedIn: () => syncSignedIn,
     openSync: () => {
       document.getElementById('sync-popover').classList.remove('hidden');
