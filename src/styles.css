@@ -2598,3 +2598,5 @@ body.dp-lock { overflow: hidden; }
 .retire-status { font-size: 13px; color: var(--text-secondary); }
 .retire-status:not(:empty) { margin-top: 10px; }
 .retire-modal-note .link-button { display: inline; margin: 0; padding: 0; font-size: inherit; }
+
+.retire-modal-actions :disabled { background: var(--bg-sunken); border: 1px dashed var(--border); color: var(--text-secondary); cursor: default; }

@@ -58,7 +58,7 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, readAccountPeople
     redraw = () => {
       const signedIn = syncAvailable ? isSignedIn() : false; // null: not known yet
       if (signedIn && !account) { checkAccount(); return; }
-      const checking = signedIn === null || account === 'checking';
+      const checking = signedIn === null || account === 'checking'; // the list may still grow: nothing to take yet
       const people = mergePeople(listPeople(), accountPeople);
       const state = JSON.stringify([buildExport(people, new Date(0)), signedIn, account]);
       if (state === drawn) return; // a sync that changed nothing must not move the focus
@@ -87,8 +87,9 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, readAccountPeople
             ? 'You’ll see them there before anything is saved. The link carries their birth details to your browser only, not to a server, so don’t share it.'
             : `That’s too many for a link. Download the file, then choose Import on the <a href="${OBC_ORIGIN}/people" target="_blank" rel="noopener">People page</a> there.`}</p>
           <div class="retire-modal-actions">
-            ${link ? `<a id="retire-handoff" class="btn-primary retire-btn-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Take them to Open Birth Chart →</a>` : ''}
-            <button type="button" id="retire-download" class="${link ? 'btn-secondary' : 'btn-primary'}">Download as a file</button>
+            ${link && checking ? '<button type="button" id="retire-handoff" class="btn-primary" disabled>Take them to Open Birth Chart →</button>'
+              : link ? `<a id="retire-handoff" class="btn-primary retire-btn-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Take them to Open Birth Chart →</a>` : ''}
+            <button type="button" id="retire-download" class="${link ? 'btn-secondary' : 'btn-primary'}"${checking ? ' disabled' : ''}>Download as a file</button>
           </div>
           <p id="retire-status" class="retire-status" role="status"></p>`
         : checking ? accountLine : `
