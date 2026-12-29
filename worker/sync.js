@@ -41,7 +41,8 @@ function rowToWire(r) {
     birthDate: r.birth_date,
     birthTime: r.birth_time,
     timeUnknown: !!r.time_unknown,
-    location: (r.loc_lat != null || r.loc_name || r.loc_iana) ? {
+    // An offset typed by hand has no coordinates, place or zone name, and still decides the chart.
+    location: (r.loc_lat != null || r.loc_timezone != null || r.loc_name || r.loc_iana) ? {
       lat: r.loc_lat,
       lon: r.loc_lon,
       timezone: r.loc_timezone,

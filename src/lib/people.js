@@ -18,6 +18,15 @@ import { getProfiles, getProfile, saveProfile, deleteProfile } from 'natalengine
 
 const LAST_KEY = 'ohd-last-person-id';
 
+// The engine reads a list with one empty entry as no list at all, and its next save then replaces everyone.
+// An empty entry holds nobody, so take it out before anything reads or saves.
+try {
+  const saved = JSON.parse(localStorage.getItem('natalengine_profiles'));
+  if (Array.isArray(saved) && saved.includes(null)) {
+    localStorage.setItem('natalengine_profiles', JSON.stringify(saved.filter(p => p !== null)));
+  }
+} catch { /* private mode, or unreadable: leave it */ }
+
 // ---------------------------------------------------------------------------
 // LocalStore — natalengine profiles in localStorage
 // ---------------------------------------------------------------------------
@@ -108,13 +117,14 @@ export function getAiAccess(id) {
   return !!readAiAccess()[id];
 }
 
-export function setAiAccess(id, value) {
+/** `fromSync`: the value came from the account, so it is not an edit to send back. */
+export function setAiAccess(id, value, { fromSync = false } = {}) {
   try {
     const map = readAiAccess();
     if (value) map[id] = true;
     else delete map[id];
     localStorage.setItem(AI_ACCESS_KEY, JSON.stringify(map));
-    if (syncEnabled) markDirty(id);
+    if (syncEnabled && !fromSync) markDirty(id);
   } catch { /* private mode */ }
 }
 

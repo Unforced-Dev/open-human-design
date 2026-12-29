@@ -52,6 +52,7 @@
   /* Layout */
   --max-width: 1200px;
   --header-height: 56px;
+  --retire-height: 46px; /* the retirement banner, above the header */
   --radius: 8px;
   --radius-lg: 12px;
 
@@ -211,7 +212,7 @@ body {
    ============================================= */
 
 .birth-entry {
-  min-height: calc(100vh - var(--header-height));
+  min-height: calc(100vh - var(--header-height) - var(--retire-height));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2147,7 +2148,7 @@ body.dp-lock { overflow: hidden; }
 }
 
 .detail-panel.dp-side {
-  top: calc(var(--header-height) + 12px);
+  top: calc(var(--header-height) + var(--retire-height) + 12px);
   right: 12px;
   bottom: 12px;
   width: min(420px, 38vw);
@@ -2473,3 +2474,129 @@ body.dp-lock { overflow: hidden; }
   /* The Planets tab carries the same activations, with more detail. */
   #bodygraph-container .bg-planets { display: none; }
 }
+
+/* =============================================
+   Retirement banner and "Bring your people"
+   ============================================= */
+
+.retire-banner {
+  min-height: var(--retire-height);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.retire-banner-inner {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 8px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.retire-banner-text { margin: 0; flex: 1 1 180px; }
+
+.retire-banner-text a,
+.retire-modal-note a {
+  color: #8a5418; /* 5:1 on --accent-soft */
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.retire-action {
+  background: var(--bg-elevated);
+  border: 1px solid var(--accent-strong);
+  border-radius: 999px;
+  color: var(--accent-strong);
+  font: 600 13px var(--font);
+  padding: 5px 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] :is(.retire-banner-text a, .retire-modal-note a, .retire-action) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.retire-action:hover,
+[data-theme="dark"] .retire-action:hover {
+  background: var(--accent-strong);
+  color: #fff;
+}
+
+@media (max-width: 640px) {
+  .retire-banner { font-size: 13px; }
+  .retire-banner-inner { padding: 6px 12px; }
+}
+
+.retire-modal { max-width: 440px; max-height: 90vh; overflow-y: auto; }
+
+.retire-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.retire-modal-head .modal-title { margin-bottom: 0; line-height: 1.25; }
+
+.retire-modal-close {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.retire-modal-count { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+
+.retire-modal-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.retire-people-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.retire-people-list li {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.retire-people-list li:last-child { border-bottom: none; }
+
+.retire-person-name { display: block; font-size: 14px; font-weight: 600; }
+.retire-person-meta { font-size: 12px; color: var(--text-secondary); }
+
+.retire-modal-actions { display: flex; flex-direction: column; gap: 8px; }
+.retire-modal-actions > * { width: 100%; text-align: center; }
+.retire-btn-link { text-decoration: none; }
+
+.retire-status { font-size: 13px; color: var(--text-secondary); }
+.retire-status:not(:empty) { margin-top: 10px; }
+.retire-modal-note .link-button { display: inline; margin: 0; padding: 0; font-size: inherit; }
+
+.retire-modal-actions :disabled { background: var(--bg-sunken); border: 1px dashed var(--border); color: var(--text-secondary); cursor: default; }

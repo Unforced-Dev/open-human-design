@@ -72,6 +72,12 @@ function shell({ title, description, path, h1, kicker, body, breadcrumb }) {
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.retire-banner{background:#f5e6d0;border-bottom:1px solid var(--accent);font-size:14px;line-height:1.4}
+.retire-banner .in{max-width:760px;margin:0 auto;padding:8px 20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px}
+.retire-banner span{flex:1 1 180px}
+.retire-banner a{color:#7a4b12;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.retire-banner .retire-action{padding:4px 12px;border:1px solid #7a4b12;border-radius:999px;background:var(--card);font-size:13px;text-decoration:none;white-space:nowrap}
+.retire-banner .retire-action:hover{background:#7a4b12;color:#fff}
 header.site{border-bottom:1px solid var(--line);background:rgba(250,248,245,.9);position:sticky;top:0;backdrop-filter:blur(6px)}
 header.site .in{max-width:760px;margin:0 auto;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
 .logo{font-family:'Crimson Pro',serif;font-weight:700;font-size:20px;color:var(--text)}
@@ -103,6 +109,7 @@ footer.site a{color:var(--soft)}
 </style>
 </head>
 <body>
+<aside class="retire-banner" aria-label="This site is being retired"><div class="in"><span>This site is being retired. It continues at <a href="https://openbirthchart.com" rel="noopener">openbirthchart.com</a>.</span><a class="retire-action" href="/?export=1">Bring your people</a></div></aside>
 <header class="site"><div class="in"><a class="logo" href="/">Open Human Design</a><a class="cta-top" href="/">Get your free chart →</a></div></header>
 <main>
 ${breadcrumb ? `<nav class="crumb">${breadcrumb}</nav>` : ''}
@@ -124,7 +131,7 @@ ${body}
 }
 
 const htmlResponse = (html) => new Response(html, {
-  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=86400' }
+  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=86400' }
 });
 
 // --- page renderers -------------------------------------------------------
@@ -475,7 +482,8 @@ export async function handleSeoPage(request) {
   if (!html) return null;
 
   const cache = caches.default;
-  const cacheKey = new Request(`${ORIGIN}${p}`, { method: 'GET' });
+  // `v` changes when the shell does, so a deploy never serves the edge's copy of the last version.
+  const cacheKey = new Request(`${ORIGIN}${p}?v=retire`, { method: 'GET' });
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const res = htmlResponse(html);

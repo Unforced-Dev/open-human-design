@@ -9,7 +9,8 @@
 import { computeChart, sensitivityCheck } from './lib/chartdata.js';
 import { esc } from './lib/format.js';
 import { listPeople, getPerson, savePerson, deletePerson, birthFromPerson, getLastPersonId, setLastPersonId, enableSync, setAiAccess, getAiAccess, setSharedGuest } from './lib/people.js';
-import { syncAvailable, getSessionUser, requestMagicLink, signOut, startSync } from './lib/sync.js';
+import { syncAvailable, getSessionUser, requestMagicLink, signOut, startSync, readAccountPeople } from './lib/sync.js';
+import { setupRetireBanner } from './lib/retire.js';
 import { paramsToBirth, birthToParams, shareUrl } from './lib/share.js';
 import { setupEntryView } from './views/entry.js';
 import { renderChartView, setupPanelTabs, rerenderBodygraph } from './views/chart.js';
@@ -25,8 +26,11 @@ import { nameToSave } from './lib/starthere.js';
 // ==========================================
 let currentData = null; // { birth, chart, geneKeys, sensitivity }
 let pendingCompare = false; // a connection invite is waiting for the visitor's own chart
+let syncSignedIn = null; // null until the session check answers
+let showSignIn = null; // puts the sign-in form back in the Sync panel; set by setupSync
 let entryApi = null;
 let timelineView = null;
+let retireApi = null;
 
 // ==========================================
 // Theme
@@ -257,6 +261,29 @@ async function setupSync() {
     history.replaceState(null, '', `${window.location.pathname}${params.size ? '?' + params : ''}`);
   }
 
+  const signInForm = [...popover.childNodes];
+  document.getElementById('sync-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('sync-email').value.trim();
+    if (!email) return;
+    status.textContent = 'Sending…';
+    try {
+      await requestMagicLink(email);
+      status.textContent = 'Check your email — the sign-in button works once. ✓';
+    } catch {
+      status.textContent = window.location.hostname.endsWith('openhumandesign.com')
+        ? 'Could not send the email just now — please try again in a moment.'
+        : 'Sync lives at openhumandesign.com — this copy of the app has no server.';
+    }
+  });
+  showSignIn = () => {
+    syncSignedIn = true; // they may be, by the time the dialog opens again: it asks the account then
+    popover.replaceChildren(...signInForm);
+    document.getElementById('ai-access-wrap')?.classList.add('hidden');
+    button.textContent = 'Sync';
+    button.title = 'Sign in to sync your charts and connect your AI';
+  };
+
   const user = await getSessionUser();
 
   if (!user && authError) {
@@ -271,6 +298,7 @@ async function setupSync() {
     if (!popover.contains(e.target) && e.target !== button) popover.classList.add('hidden');
   });
 
+  syncSignedIn = user !== null; // couldn't find out: the dialog asks the account itself
   if (user) {
     // The AI-access checkbox only means something once an account exists
     document.getElementById('ai-access-wrap')?.classList.remove('hidden');
@@ -279,8 +307,10 @@ async function setupSync() {
       onRemoteChange: () => {
         renderPeopleSwitcher();
         entryApi?.renderQuickPick();
+        retireApi?.refresh();
       }
     });
+    retireApi?.refresh();
     button.textContent = '✓ Synced';
     button.title = `Signed in as ${user.email}`;
 
@@ -321,21 +351,7 @@ async function setupSync() {
 
   button.textContent = 'Sync';
   button.title = 'Sign in to sync your charts and connect your AI';
-
-  document.getElementById('sync-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = document.getElementById('sync-email').value.trim();
-    if (!email) return;
-    status.textContent = 'Sending…';
-    try {
-      await requestMagicLink(email);
-      status.textContent = 'Check your email — the sign-in button works once. ✓';
-    } catch {
-      status.textContent = window.location.hostname.endsWith('openhumandesign.com')
-        ? 'Could not send the email just now — please try again in a moment.'
-        : 'Sync lives at openhumandesign.com — this copy of the app has no server.';
-    }
-  });
+  retireApi?.refresh();
 }
 
 // ==========================================
@@ -353,6 +369,16 @@ function init() {
   setupPeopleSwitcher();
 
   document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+  retireApi = setupRetireBanner({
+    syncAvailable,
+    readAccountPeople,
+    isSignedIn: () => syncSignedIn,
+    openSync: () => {
+      showSignIn(); // the session may have ended since this page was opened
+      document.getElementById('sync-popover').classList.remove('hidden');
+      document.getElementById('sync-email').focus();
+    }
+  });
   setupSync();
 
   entryApi = setupEntryView({

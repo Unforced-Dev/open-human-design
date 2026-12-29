@@ -16,10 +16,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
+import { localOrigin, readMail } from './helpers/local-worker.mjs';
 
-const B = process.argv[2] || 'http://127.0.0.1:8796';
+const B = localOrigin(process.argv[2] || 'http://127.0.0.1:8796');
 const WLOG = process.argv[3];
-if (!/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(B + '/')) { console.error('local targets only'); process.exit(2); }
 if (!WLOG) { console.error('usage: security-probe.mjs BASE WRANGLER_LOG'); process.exit(2); }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -41,8 +41,8 @@ async function magicLink(email, callbackURL, headers = {}) {
   if (r.status !== 200) return { status: r.status };
   for (let i = 0; i < 40; i++) {
     await sleep(150);
-    const m = readFileSync(WLOG, 'utf8').slice(before).match(/Text: (\S+\.txt)/);
-    if (m) return { status: 200, mail: readFileSync(m[1], 'utf8') };
+    const mail = readMail(WLOG, before);
+    if (mail) return { status: 200, mail };
   }
   throw new Error('magic link email not found in wrangler log');
 }
