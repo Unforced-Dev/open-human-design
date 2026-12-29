@@ -22,7 +22,7 @@ const DELETES_KEY = 'ohd-sync-deletes'; // tombstones awaiting push
 export const syncAvailable = API !== undefined;
 const base = API || ''; // '' = same origin
 
-let syncing = false;
+let inFlight = null;
 let onChange = null; // callback: remote changes were applied → re-render
 
 // --- tiny persisted sets -----------------------------------------------
@@ -103,9 +103,15 @@ function profileToWire(p) {
  * One full sync round: push dirty + tombstones, pull deltas, apply.
  * First sign-in: every local person is dirty (the one-time merge).
  */
-export async function syncNow({ firstMerge = false } = {}) {
-  if (!syncAvailable || syncing) return false;
-  syncing = true;
+export function syncNow() {
+  if (!syncAvailable) return Promise.resolve(false);
+  // Asked again while one is running: the same round, and its answer.
+  return inFlight ??= syncRound().finally(() => { inFlight = null; });
+}
+
+async function syncRound() {
+  // Until a round has gone through, whichever one does is the first merge.
+  const firstMerge = localStorage.getItem(CURSOR_KEY) === null;
   try {
     const profiles = getProfiles();
     const dirty = firstMerge ? new Set(profiles.map(p => p.id)) : readSet(DIRTY_KEY);
@@ -155,8 +161,6 @@ export async function syncNow({ firstMerge = false } = {}) {
   } catch (e) {
     console.warn('sync failed (will retry):', e.message);
     return false;
-  } finally {
-    syncing = false;
   }
 }
 
@@ -171,7 +175,6 @@ export function scheduleSync(delay = 2000) {
 export function startSync({ onRemoteChange } = {}) {
   if (!syncAvailable) return;
   onChange = onRemoteChange || null;
-  const merged = localStorage.getItem(CURSOR_KEY) !== null;
-  syncNow({ firstMerge: !merged });
+  syncNow();
   window.addEventListener('focus', () => scheduleSync(200));
 }

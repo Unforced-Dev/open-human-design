@@ -29,11 +29,14 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
     overlay.className = 'modal-overlay';
     overlay.innerHTML = '<div class="modal retire-modal" role="dialog" aria-modal="true" aria-labelledby="retire-modal-title"></div>';
     document.body.appendChild(overlay);
+    const app = document.getElementById('app');
+    app.inert = true; // the page behind can't be tabbed into
     const dialog = overlay.firstElementChild;
 
     const close = () => {
       redraw = null;
       overlay.remove();
+      app.inert = false;
       document.removeEventListener('keydown', onKey);
       trigger.focus();
     };
@@ -42,18 +45,29 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 
     let drawn = null;
+    let account = null; // once signed in: 'checking' for people added elsewhere, then 'checked' or 'failed'
+    const checkAccount = async () => {
+      account = 'checking';
+      redraw?.();
+      account = await syncNow() ? 'checked' : 'failed';
+      redraw?.();
+    };
     redraw = () => {
+      const signedIn = syncAvailable ? isSignedIn() : false; // null: not known yet
+      if (signedIn && !account) { checkAccount(); return; }
       const people = listPeople();
-      const canSignIn = syncAvailable && !isSignedIn();
-      const state = JSON.stringify([people, canSignIn]);
+      const state = JSON.stringify([buildExport(people, new Date(0)), signedIn, account]);
       if (state === drawn) return; // a sync that changed nothing must not move the focus
       drawn = state;
 
       const noun = people.length === 1 ? 'person' : 'people';
       const link = buildHandoffUrl(people);
-      const signIn = canSignIn
-        ? '<p class="retire-modal-note">Saved people to an account? <button type="button" id="retire-open-sync" class="link-button">Sign in</button> first to bring them too.</p>'
-        : '';
+      const accountNote = syncAvailable && signedIn === false
+        ? 'Saved people to an account? <button type="button" id="retire-open-sync" class="link-button">Sign in</button> first to bring them too.'
+        : account === 'failed'
+          ? 'Couldn’t reach your account, so people you added on another device may be missing. <button type="button" id="retire-retry" class="link-button">Try again</button>'
+          : signedIn === null || account === 'checking' ? 'Checking your account…' : '';
+      const accountLine = accountNote && `<p class="retire-modal-note" role="status">${accountNote}</p>`;
       dialog.innerHTML = `
         <div class="retire-modal-head">
           <h2 class="modal-title" id="retire-modal-title">Bring your people to Open Birth Chart</h2>
@@ -64,7 +78,7 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
           <ul class="retire-people-list" tabindex="0" aria-label="Saved people">${people.map(p => `
             <li><span class="retire-person-name">${esc(p.name)}</span><span class="retire-person-meta">${esc(personMeta(p))}</span></li>`).join('')}
           </ul>
-          ${signIn}
+          ${accountLine}
           <p class="retire-modal-note">${link
             ? 'You’ll see them there before anything is saved. The link carries their birth details to your browser only, not to a server, so don’t share it.'
             : `That’s too many for a link. Download the file, then choose Import on the <a href="${OBC_ORIGIN}/people" target="_blank" rel="noopener">People page</a> there.`}</p>
@@ -75,7 +89,7 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
           <p id="retire-status" class="retire-status" role="status"></p>`
         : `
           <p class="retire-modal-note">Nobody is saved in this browser.</p>
-          ${signIn}
+          ${accountLine}
           <div class="retire-modal-actions">
             <a class="btn-primary retire-btn-link" href="${OBC_ORIGIN}" target="_blank" rel="noopener">Go to Open Birth Chart →</a>
           </div>`}`;
@@ -86,6 +100,7 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
         close();
         openSync();
       });
+      dialog.querySelector('#retire-retry')?.addEventListener('click', checkAccount);
       dialog.querySelector('#retire-download')?.addEventListener('click', () => {
         const filename = exportFilename();
         downloadJson(buildExport(people), filename);
@@ -94,9 +109,6 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, syncNow, openSync
       dialog.querySelector('.retire-btn-link, #retire-download').focus();
     };
     redraw();
-
-    // People added on another device since the last sync come too.
-    if (isSignedIn()) syncNow().then(() => redraw?.()).catch(() => {});
   }
 
   trigger.addEventListener('click', open);

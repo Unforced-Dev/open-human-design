@@ -26,7 +26,7 @@ import { nameToSave } from './lib/starthere.js';
 // ==========================================
 let currentData = null; // { birth, chart, geneKeys, sensitivity }
 let pendingCompare = false; // a connection invite is waiting for the visitor's own chart
-let syncSignedIn = false;
+let syncSignedIn = null; // null until the session check answers
 let entryApi = null;
 let timelineView = null;
 let retireApi = null;
@@ -274,12 +274,11 @@ async function setupSync() {
     if (!popover.contains(e.target) && e.target !== button) popover.classList.add('hidden');
   });
 
+  syncSignedIn = Boolean(user);
   if (user) {
-    syncSignedIn = true;
     // The AI-access checkbox only means something once an account exists
     document.getElementById('ai-access-wrap')?.classList.remove('hidden');
     enableSync();
-    retireApi?.refresh(); // opened from ?export=1 before we knew
     startSync({
       onRemoteChange: () => {
         renderPeopleSwitcher();
@@ -287,6 +286,7 @@ async function setupSync() {
         retireApi?.refresh();
       }
     });
+    retireApi?.refresh();
     button.textContent = '✓ Synced';
     button.title = `Signed in as ${user.email}`;
 
@@ -325,6 +325,7 @@ async function setupSync() {
     return;
   }
 
+  retireApi?.refresh();
   button.textContent = 'Sync';
   button.title = 'Sign in to sync your charts and connect your AI';
 

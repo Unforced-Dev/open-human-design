@@ -52,6 +52,7 @@
   /* Layout */
   --max-width: 1200px;
   --header-height: 56px;
+  --retire-height: 46px; /* the retirement banner, above the header */
   --radius: 8px;
   --radius-lg: 12px;
 
@@ -211,7 +212,7 @@ body {
    ============================================= */
 
 .birth-entry {
-  min-height: calc(100vh - var(--header-height));
+  min-height: calc(100vh - var(--header-height) - var(--retire-height));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2147,7 +2148,7 @@ body.dp-lock { overflow: hidden; }
 }
 
 .detail-panel.dp-side {
-  top: calc(var(--header-height) + 12px);
+  top: calc(var(--header-height) + var(--retire-height) + 12px);
   right: 12px;
   bottom: 12px;
   width: min(420px, 38vw);
@@ -2479,6 +2480,7 @@ body.dp-lock { overflow: hidden; }
    ============================================= */
 
 .retire-banner {
+  min-height: var(--retire-height);
   background: var(--accent-soft);
   border-bottom: 1px solid var(--accent);
   color: var(--text);

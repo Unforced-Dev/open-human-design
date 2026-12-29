@@ -131,7 +131,7 @@ ${body}
 }
 
 const htmlResponse = (html) => new Response(html, {
-  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=86400' }
+  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300, s-maxage=86400' }
 });
 
 // --- page renderers -------------------------------------------------------
@@ -482,7 +482,7 @@ export async function handleSeoPage(request) {
   if (!html) return null;
 
   const cache = caches.default;
-  // `v` changes when the shell does, so a deploy never serves the last version for a day.
+  // `v` changes when the shell does, so a deploy never serves the edge's copy of the last version.
   const cacheKey = new Request(`${ORIGIN}${p}?v=retire`, { method: 'GET' });
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
