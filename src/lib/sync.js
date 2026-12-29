@@ -141,14 +141,18 @@ export async function syncNow() {
         applied++;
         continue;
       }
-      saveProfile({
-        id: c.id,
-        name: c.name,
-        birthDate: c.birthDate,
-        birthTime: c.birthTime,
-        timeUnknown: c.timeUnknown,
-        location: c.location
-      });
+      try {
+        saveProfile({
+          id: c.id,
+          name: c.name,
+          birthDate: c.birthDate,
+          birthTime: c.birthTime,
+          timeUnknown: c.timeUnknown,
+          location: c.location
+        });
+      } catch {
+        continue; // this browser is full (50 people): the account keeps them
+      }
       setAiAccess(c.id, !!c.aiAccess, { fromSync: true });
       applied++;
     }
@@ -165,7 +169,7 @@ export async function syncNow() {
 }
 
 /**
- * Everyone in the account, or null when it can't be read. Asks for the whole list: the cursor only says what
+ * Everyone in the account; null when it can't be read, 'signed-out' when there is none to read. Asks for the whole list: the cursor only says what
  * changed since the last sync in this browser, which may have been another account's. Saves and sends nothing.
  */
 export async function readAccountPeople() {
@@ -175,6 +179,7 @@ export async function readAccountPeople() {
     for (const id of readSet(DELETES_KEY)) deletedHere.add(id);
     return changes.filter(c => !c.deletedAt && !deletedHere.has(c.id));
   } catch (e) {
+    if ([401, 404, 405].includes(e.status)) return 'signed-out'; // or a copy of the app without a server
     console.warn('account not read:', e.message);
     return null;
   }

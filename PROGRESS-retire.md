@@ -14,8 +14,8 @@ Two branches named `mts/t-1553-djf03sjb`: here, and in Unforced-Dev/open-birth-c
 ## Fix pass, 12-29 (review by Codex)
 - N1, `d765277`: the dialog reads the account's whole list instead of trusting a sync, and saves nothing. Accounts
   with more than 50 people now go over whole.
-- N2, `a7277fd`: no link or file until the account has answered (15 s at most). A failed sign-in check counts as "not
-  checked", not as signed out (the commit after it).
+- N2, `a7277fd`: no link or file until the account has answered (each request gives up after 15 s). A failed sign-in check counts as "not
+  checked", not as signed out (`b86b72e`, and the commit after it).
 - N3, `0191767`: one empty saved entry hid everyone and the next save replaced them all. It is removed at start.
 - Found on the way, same commit: sync dropped UTC offsets typed by hand, and pushed one account's people into the
   next account signed in here.

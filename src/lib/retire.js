@@ -45,14 +45,14 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, readAccountPeople
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 
     let drawn = null;
-    let account = null; // once signed in: 'checking', then 'checked' or 'failed'
+    let account = null; // unless signed out: 'checking', then 'checked', 'failed' or 'signed-out'
     let accountPeople = [];
     const checkAccount = async () => {
       account = 'checking';
       redraw?.();
       const found = await readAccountPeople();
-      account = found ? 'checked' : 'failed';
-      accountPeople = found ?? [];
+      account = found === 'signed-out' ? found : found ? 'checked' : 'failed';
+      accountPeople = Array.isArray(found) ? found : [];
       redraw?.();
     };
     redraw = () => {
@@ -66,7 +66,7 @@ export function setupRetireBanner({ syncAvailable, isSignedIn, readAccountPeople
 
       const noun = people.length === 1 ? 'person' : 'people';
       const link = buildHandoffUrl(people);
-      const accountNote = syncAvailable && signedIn === false
+      const accountNote = syncAvailable && (signedIn === false || account === 'signed-out')
         ? 'Saved people to an account? <button type="button" id="retire-open-sync" class="link-button">Sign in</button> first to bring them too.'
         : account === 'failed'
           ? 'Couldn’t finish checking your account, so some of its people may be missing here. <button type="button" id="retire-retry" class="link-button">Try again</button>'

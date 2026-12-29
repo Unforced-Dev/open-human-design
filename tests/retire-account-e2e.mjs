@@ -154,6 +154,16 @@ await check('a failed sign-in check is not taken for signed out', async () => {
   await shared.unroute('**/api/auth/get-session');
 });
 
+await check('signed out, with a failed sign-in check: offers Sign in, not a retry that can never work', async () => {
+  const page = await device();
+  await page.route('**/api/auth/get-session', (route) => route.fulfill({ status: 500, body: '{}' }));
+  await page.goto(`${BASE}/?export=1`);
+  await settled(page);
+  assert.equal(await page.locator('#retire-retry').count(), 0);
+  await page.click('#retire-open-sync');
+  assert.ok(await page.isVisible('#sync-email'));
+});
+
 await check('people saved before signing in reach the account even when the first sync fails', async () => {
   const page = await device();
   await page.goto(BASE);
@@ -175,6 +185,12 @@ await check('an account with more people than this browser can hold (50) goes ov
   await other.goto(`${BASE}/?export=1`);
   await settled(other);
   assert.equal((await downloaded(other)).length, 61);
+  // The rest stay in the account; the sync itself still finishes, or it would send everyone again each time.
+  await other.evaluate(() => localStorage.removeItem('ohd-sync-cursor'));
+  await other.goto(`${BASE}/?export=1`);
+  await settled(other);
+  await other.waitForLoadState('networkidle');
+  assert.ok(await other.evaluate(() => localStorage.getItem('ohd-sync-cursor')), 'the sync finished');
   assert.equal(await other.locator('#retire-retry').count(), 0);
 });
 
