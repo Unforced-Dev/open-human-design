@@ -34,6 +34,11 @@ const device = async () => {
 async function signIn(page, email) {
   await page.goto(BASE);
   await page.click('#sync-button');
+  await page.goto(await requestLink(page, email));
+  await page.click('a:has-text("Sign in")');
+  await synced(page);
+}
+async function requestLink(page, email) {
   const from = readFileSync(WLOG, 'utf8').length;
   await page.fill('#sync-email', email);
   await page.click('#sync-form button');
@@ -43,9 +48,7 @@ async function signIn(page, email) {
     mail = readMail(WLOG, from);
   }
   assert.ok(mail, 'no sign-in email came');
-  await page.goto(signInLink(mail, BASE));
-  await page.click('a:has-text("Sign in")');
-  await synced(page);
+  return signInLink(mail, BASE);
 }
 const synced = async (page) => {
   await page.waitForFunction(() => /Synced/.test(document.querySelector('#sync-button')?.textContent));
@@ -195,7 +198,8 @@ await check('someone deleted on another device is not taken along, though this b
   await eli.unroute('**/api/auth/get-session');
 });
 
-await check('signed out in another tab: Sign in opens a form that works, not "Signed in as"', async () => {
+await check('signed out in another tab: Sign in opens a form that works, not "Signed in as"; then this tab knows', async () => {
+  await eli.unroute('**/api/auth/get-session');
   await eli.goto(BASE);
   await synced(eli);
   await eli.context().request.post(`${BASE}/api/auth/sign-out`, { headers: { origin: BASE }, data: {} });
@@ -203,9 +207,16 @@ await check('signed out in another tab: Sign in opens a form that works, not "Si
   await eli.click('#retire-open-sync');
   assert.doesNotMatch(await eli.innerText('#sync-popover'), /Signed in as/);
   assert.equal(await eli.innerText('#sync-button'), 'Sync');
-  await eli.fill('#sync-email', `f-${Date.now()}@example.test`);
-  await eli.click('#sync-form button');
-  await eli.waitForFunction(() => /Check your email/.test(document.querySelector('#sync-status').textContent));
+  const link = await requestLink(eli, `f-${Date.now()}@example.test`);
+  assert.match(await eli.innerText('#sync-status'), /Check your email/);
+  const tab = await eli.context().newPage(); // where the email's link opens
+  await tab.goto(link);
+  await tab.click('a:has-text("Sign in")');
+  await synced(tab);
+  await eli.click('#retire-bring-people');
+  await settled(eli);
+  assert.match(await eli.innerText('.retire-modal'), /or your account/);
+  assert.equal(await eli.locator('#retire-open-sync').count(), 0);
 });
 
 await check('an account with more people than this browser can hold (50) goes over whole', async () => {

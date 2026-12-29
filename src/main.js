@@ -277,7 +277,7 @@ async function setupSync() {
     }
   });
   showSignIn = () => {
-    syncSignedIn = false;
+    syncSignedIn = true; // they may be, by the time the dialog opens again: it asks the account then
     popover.replaceChildren(...signInForm);
     document.getElementById('ai-access-wrap')?.classList.add('hidden');
     button.textContent = 'Sync';
