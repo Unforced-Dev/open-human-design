@@ -16,13 +16,13 @@
  */
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { localOrigin, readMail, signInLink } from './helpers/local-worker.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 
-const BASE = process.argv[2] || 'http://127.0.0.1:8796';
+const BASE = localOrigin(process.argv[2] || 'http://127.0.0.1:8796');
 const WLOG = process.argv[3];
-if (!/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(BASE + '/')) throw new Error('local only');
 if (!WLOG) throw new Error('usage: mcp-connect-e2e.mjs BASE WRANGLER_LOG');
 const CHROME = process.env.CHROME_PATH || '/usr/bin/chromium';
 const REDIRECT = 'http://127.0.0.1:9/oauth/callback'; // never reached: the browser route captures it
@@ -87,12 +87,12 @@ await page.click('button[type=submit]');
 await page.waitForSelector('#ok', { state: 'visible', timeout: 5000 }).catch(() => {});
 check('sign-in page confirms the email was sent', await page.isVisible('#ok'), await page.textContent('#err').catch(() => ''));
 
-let mailPath = null;
-for (let i = 0; i < 40 && !mailPath; i++) {
+let mail = null;
+for (let i = 0; i < 40 && !mail; i++) {
   await new Promise(r => setTimeout(r, 200));
-  mailPath = (readFileSync(WLOG, 'utf8').slice(logStart).match(/Text: (\S+\.txt)/) || [])[1];
+  mail = readMail(WLOG, logStart);
 }
-const link = readFileSync(mailPath, 'utf8').match(/https?:\/\/\S+\/auth\/verify\?\S+/)?.[0];
+const link = signInLink(mail ?? '', BASE);
 const callbackURL = new URL(link).searchParams.get('callbackURL');
 check('magic link carries only a short pending id, not the OAuth query', /^\/authorize\?pending=[A-Za-z0-9_-]+$/.test(callbackURL), callbackURL);
 

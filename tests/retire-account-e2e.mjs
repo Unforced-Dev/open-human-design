@@ -10,9 +10,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { localOrigin, readMail, signInLink } from './helpers/local-worker.mjs';
 
-const [BASE, WLOG] = process.argv.slice(2);
-if (!/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(`${BASE}/`) || !WLOG) throw new Error('usage: retire-account-e2e.mjs LOCAL_BASE WRANGLER_LOG');
+const [address, WLOG] = process.argv.slice(2);
+if (!address || !WLOG) throw new Error('usage: retire-account-e2e.mjs LOCAL_BASE WRANGLER_LOG');
+const BASE = localOrigin(address);
 const A = `a-${Date.now()}@example.test`;
 const B = `b-${Date.now()}@example.test`;
 
@@ -38,9 +40,10 @@ async function signIn(page, email) {
   let mail;
   for (let i = 0; i < 50 && !mail; i++) {
     await page.waitForTimeout(200);
-    mail = readFileSync(WLOG, 'utf8').slice(from).match(/Text: (\S+\.txt)/)?.[1];
+    mail = readMail(WLOG, from);
   }
-  await page.goto(readFileSync(mail, 'utf8').match(/https?:\/\/\S+\/auth\/verify\?\S+/)[0]);
+  assert.ok(mail, 'no sign-in email came');
+  await page.goto(signInLink(mail, BASE));
   await page.click('a:has-text("Sign in")');
   await synced(page);
 }
@@ -164,9 +167,11 @@ await check('signed out, with a failed sign-in check: offers Sign in, not a retr
   assert.ok(await page.isVisible('#sync-email'));
 });
 
+let eli; // signed in, with one person
 await check('people saved before signing in reach the account even when the first sync fails', async () => {
   const page = await device();
   await page.goto(BASE);
+  eli = page;
   await savePerson(page, 'Eli Example', '1994-09-10');
   await page.route('**/api/sync', (route) => route.abort());
   await signIn(page, `e-${Date.now()}@example.test`);
@@ -175,6 +180,32 @@ await check('people saved before signing in reach the account even when the firs
   await page.waitForTimeout(800);
   const { changes } = await (await page.context().request.post(`${BASE}/api/sync`, { headers: { origin: BASE }, data: { since: '', changes: [] } })).json();
   assert.deepEqual(changes.map(c => c.name), ['Eli Example']);
+});
+
+await check('someone deleted on another device is not taken along, though this browser still has them', async () => {
+  const api = `${BASE}/api/sync`;
+  const { changes: [{ id }] } = await (await eli.context().request.post(api, { headers: { origin: BASE }, data: { since: '', changes: [] } })).json();
+  const at = new Date().toISOString();
+  await eli.route('**/api/auth/get-session', (route) => route.fulfill({ status: 500, body: '{}' })); // so no sync here
+  await eli.context().request.post(api, { headers: { origin: BASE }, data: { since: at, changes: [{ id, deletedAt: at, updatedAt: at }] } });
+  await eli.goto(`${BASE}/?export=1`);
+  await settled(eli);
+  assert.match(await eli.evaluate(() => localStorage.getItem('natalengine_profiles')), /Eli Example/);
+  assert.match(await eli.innerText('.retire-modal'), /Nobody is saved in this browser or your account/);
+  await eli.unroute('**/api/auth/get-session');
+});
+
+await check('signed out in another tab: Sign in opens a form that works, not "Signed in as"', async () => {
+  await eli.goto(BASE);
+  await synced(eli);
+  await eli.context().request.post(`${BASE}/api/auth/sign-out`, { headers: { origin: BASE }, data: {} });
+  await eli.click('#retire-bring-people');
+  await eli.click('#retire-open-sync');
+  assert.doesNotMatch(await eli.innerText('#sync-popover'), /Signed in as/);
+  assert.equal(await eli.innerText('#sync-button'), 'Sync');
+  await eli.fill('#sync-email', `f-${Date.now()}@example.test`);
+  await eli.click('#sync-form button');
+  await eli.waitForFunction(() => /Check your email/.test(document.querySelector('#sync-status').textContent));
 });
 
 await check('an account with more people than this browser can hold (50) goes over whole', async () => {

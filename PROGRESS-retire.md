@@ -23,6 +23,15 @@ Two branches named `mts/t-1553-djf03sjb`: here, and in Unforced-Dev/open-birth-c
 - Not fixed, older: an edit made while a sync is running can be undone by its answer (`src/lib/sync.js`).
 - `e2e:layout` now and then catches the side panel mid-slide (gate-detail, 1280px); so does `main`.
 
+## Fix round 2, 12-29 (review by Neon, four findings)
+- N1: a saved person without a date no longer beats a dated one (`src/lib/migrate.js`).
+- N2: someone deleted in the account since their last edit here is left out of the link and file (`src/lib/sync.js`,
+  `src/lib/migrate.js`).
+- N3: "Sign in" in the dialog always opens a working form, also when the session ended in another tab (`src/main.js`).
+- N4: the sign-in tests check the address, the email file and the link before using them
+  (`tests/helpers/local-worker.mjs`, shared by all three).
+- That review had 6 of the 14 changed files withheld, and doesn't name them.
+
 ## Order
 1. Deploy Open Birth Chart. 2. Then merge and deploy this one: merging to main publishes the GitHub Pages mirror by
 itself, and until Open Birth Chart is out the link only opens its People page.

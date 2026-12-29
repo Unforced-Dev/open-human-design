@@ -169,15 +169,16 @@ export async function syncNow() {
 }
 
 /**
- * Everyone in the account; null when it can't be read, 'signed-out' when there is none to read. Asks for the whole list: the cursor only says what
- * changed since the last sync in this browser, which may have been another account's. Saves and sends nothing.
+ * Everyone in the account, and its deletions (rows with `deletedAt`) for `mergePeople`; null when it can't be
+ * read, 'signed-out' when there is none to read. Asks for the whole list: the cursor only says what changed
+ * since the last sync in this browser, which may have been another account's. Saves and sends nothing.
  */
 export async function readAccountPeople() {
   const deletedHere = readSet(DELETES_KEY); // not sent yet
   try {
     const { changes } = await api('/api/sync', { method: 'POST', body: JSON.stringify({ since: '', changes: [] }) });
     for (const id of readSet(DELETES_KEY)) deletedHere.add(id);
-    return changes.filter(c => !c.deletedAt && !deletedHere.has(c.id));
+    return changes.filter(c => !deletedHere.has(c.id));
   } catch (e) {
     if ([401, 404, 405].includes(e.status)) return 'signed-out'; // or a copy of the app without a server
     console.warn('account not read:', e.message);

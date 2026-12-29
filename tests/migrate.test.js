@@ -74,6 +74,22 @@ test('people here and in the account: everyone once, the later edit, and no lost
   ]);
 });
 
+test('a copy without a date gives way to a dated one, on either side', () => {
+  const dated = { ...MAYA, name: 'Dated', updatedAt: '2026-12-15T00:00:00.000Z' };
+  for (const none of [undefined, null, '']) {
+    const undated = { ...MAYA, name: 'Undated', updatedAt: none };
+    assert.equal(mergePeople([undated], [dated])[0].name, 'Dated');
+    assert.equal(mergePeople([dated], [undated])[0].name, 'Dated');
+  }
+});
+
+test('someone deleted in the account since their last edit here is gone; an edit after the deletion stands', () => {
+  const at = (day, id) => ({ ...MAYA, id, updatedAt: `2026-12-${day}T00:00:00.000Z` });
+  const gone = (day, id) => ({ id, updatedAt: `2026-12-${day}T00:00:00.000Z`, deletedAt: `2026-12-${day}T00:00:00.000Z` });
+  const merged = mergePeople([at('10', 'deleted'), at('20', 'edited-after')], [gone('15', 'deleted'), gone('15', 'edited-after'), gone('15', 'never-here')]);
+  assert.deepEqual(merged.map(p => p.id), ['edited-after']);
+});
+
 test('server-rendered pages carry the banner, and skip copies cached before it', async () => {
   const keys = [];
   globalThis.caches = { default: { match: async (r) => { keys.push(r.url); }, put: async () => {} } };

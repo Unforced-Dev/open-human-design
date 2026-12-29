@@ -27,6 +27,7 @@ import { nameToSave } from './lib/starthere.js';
 let currentData = null; // { birth, chart, geneKeys, sensitivity }
 let pendingCompare = false; // a connection invite is waiting for the visitor's own chart
 let syncSignedIn = null; // null until the session check answers
+let showSignIn = null; // puts the sign-in form back in the Sync panel; set by setupSync
 let entryApi = null;
 let timelineView = null;
 let retireApi = null;
@@ -260,6 +261,29 @@ async function setupSync() {
     history.replaceState(null, '', `${window.location.pathname}${params.size ? '?' + params : ''}`);
   }
 
+  const signInForm = [...popover.childNodes];
+  document.getElementById('sync-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('sync-email').value.trim();
+    if (!email) return;
+    status.textContent = 'Sending…';
+    try {
+      await requestMagicLink(email);
+      status.textContent = 'Check your email — the sign-in button works once. ✓';
+    } catch {
+      status.textContent = window.location.hostname.endsWith('openhumandesign.com')
+        ? 'Could not send the email just now — please try again in a moment.'
+        : 'Sync lives at openhumandesign.com — this copy of the app has no server.';
+    }
+  });
+  showSignIn = () => {
+    syncSignedIn = false;
+    popover.replaceChildren(...signInForm);
+    document.getElementById('ai-access-wrap')?.classList.add('hidden');
+    button.textContent = 'Sync';
+    button.title = 'Sign in to sync your charts and connect your AI';
+  };
+
   const user = await getSessionUser();
 
   if (!user && authError) {
@@ -325,24 +349,9 @@ async function setupSync() {
     return;
   }
 
-  retireApi?.refresh();
   button.textContent = 'Sync';
   button.title = 'Sign in to sync your charts and connect your AI';
-
-  document.getElementById('sync-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = document.getElementById('sync-email').value.trim();
-    if (!email) return;
-    status.textContent = 'Sending…';
-    try {
-      await requestMagicLink(email);
-      status.textContent = 'Check your email — the sign-in button works once. ✓';
-    } catch {
-      status.textContent = window.location.hostname.endsWith('openhumandesign.com')
-        ? 'Could not send the email just now — please try again in a moment.'
-        : 'Sync lives at openhumandesign.com — this copy of the app has no server.';
-    }
-  });
+  retireApi?.refresh();
 }
 
 // ==========================================
@@ -365,8 +374,9 @@ function init() {
     readAccountPeople,
     isSignedIn: () => syncSignedIn,
     openSync: () => {
+      showSignIn(); // the session may have ended since this page was opened
       document.getElementById('sync-popover').classList.remove('hidden');
-      document.getElementById('sync-email')?.focus();
+      document.getElementById('sync-email').focus();
     }
   });
   setupSync();
