@@ -60,17 +60,18 @@ async function api(path, options = {}) {
     signal: AbortSignal.timeout(15000), // an answer that never comes must not hold up "Bring your people"
     ...options
   });
-  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`${path}: ${res.status}`), { status: res.status });
   return res.json();
 }
 
+/** The user, null when signed out (or this copy of the app has no server), undefined when we couldn't find out. */
 export async function getSessionUser() {
   if (!syncAvailable) return null;
   try {
     const data = await api('/api/auth/get-session');
     return data?.user || null;
-  } catch {
-    return null;
+  } catch (e) {
+    return e.status === 404 ? null : undefined;
   }
 }
 
@@ -104,8 +105,10 @@ function profileToWire(p) {
  * One full sync round: push dirty + tombstones, pull deltas, apply.
  * First sign-in: every local person is dirty (the one-time merge).
  */
-export async function syncNow({ firstMerge = false } = {}) {
+export async function syncNow() {
   if (!syncAvailable || syncing) return false;
+  // Until a round has gone through, whichever one does is the first merge.
+  const firstMerge = localStorage.getItem(CURSOR_KEY) === null;
   syncing = true;
   try {
     const profiles = getProfiles();
@@ -166,9 +169,10 @@ export async function syncNow({ firstMerge = false } = {}) {
  * changed since the last sync in this browser, which may have been another account's. Saves and sends nothing.
  */
 export async function readAccountPeople() {
+  const deletedHere = readSet(DELETES_KEY); // not sent yet
   try {
     const { changes } = await api('/api/sync', { method: 'POST', body: JSON.stringify({ since: '', changes: [] }) });
-    const deletedHere = readSet(DELETES_KEY); // not sent yet
+    for (const id of readSet(DELETES_KEY)) deletedHere.add(id);
     return changes.filter(c => !c.deletedAt && !deletedHere.has(c.id));
   } catch (e) {
     console.warn('account not read:', e.message);
@@ -187,7 +191,6 @@ export function scheduleSync(delay = 2000) {
 export function startSync({ onRemoteChange } = {}) {
   if (!syncAvailable) return;
   onChange = onRemoteChange || null;
-  const merged = localStorage.getItem(CURSOR_KEY) !== null;
-  syncNow({ firstMerge: !merged });
+  syncNow();
   window.addEventListener('focus', () => scheduleSync(200));
 }

@@ -11,6 +11,18 @@ Two branches named `mts/t-1553-djf03sjb`: here, and in Unforced-Dev/open-birth-c
 - Open Birth Chart: `/people#import=…` opens its import preview with those people; duplicates are left out.
 - Checks: `tests/migrate.test.js`, and `tests/retire-e2e.mjs` across both sites (`OBC_URL=…`).
 
+## Fix pass, 12-29 (review by Codex)
+- N1, `d765277`: the dialog reads the account's whole list instead of trusting a sync, and saves nothing. Accounts
+  with more than 50 people now go over whole.
+- N2, `a7277fd`: no link or file until the account has answered (15 s at most). A failed sign-in check counts as "not
+  checked", not as signed out (the commit after it).
+- N3, `0191767`: one empty saved entry hid everyone and the next save replaced them all. It is removed at start.
+- Found on the way, same commit: sync dropped UTC offsets typed by hand, and pushed one account's people into the
+  next account signed in here.
+- Checks: `tests/retire-account-e2e.mjs` (real Worker, real sign-in links, two accounts in one browser).
+- Not fixed, older: an edit made while a sync is running can be undone by its answer (`src/lib/sync.js`).
+- `e2e:layout` now and then catches the side panel mid-slide (gate-detail, 1280px); so does `main`.
+
 ## Order
 1. Deploy Open Birth Chart. 2. Then merge and deploy this one: merging to main publishes the GitHub Pages mirror by
 itself, and until Open Birth Chart is out the link only opens its People page.

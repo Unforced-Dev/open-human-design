@@ -141,6 +141,32 @@ await check('when the account can\'t be read it says so, lets them go on, and Tr
   assert.equal(await shared.locator('#retire-retry').count(), 0);
 });
 
+await check('a failed sign-in check is not taken for signed out', async () => {
+  await shared.route('**/api/auth/get-session', (route) => route.fulfill({ status: 500, body: '{}' }));
+  await shared.route('**/api/sync', (route) => route.abort());
+  await shared.goto(`${BASE}/?export=1`);
+  await shared.waitForSelector('#retire-retry');
+  assert.match(await shared.innerText('.retire-modal'), /may be missing/);
+  await shared.unroute('**/api/sync');
+  await shared.click('#retire-retry');
+  await shared.waitForSelector('a#retire-handoff');
+  assert.deepEqual((await linked(shared)).map(p => p.name).sort(), ['Abe Example', 'Bea Example']);
+  await shared.unroute('**/api/auth/get-session');
+});
+
+await check('people saved before signing in reach the account even when the first sync fails', async () => {
+  const page = await device();
+  await page.goto(BASE);
+  await savePerson(page, 'Eli Example', '1994-09-10');
+  await page.route('**/api/sync', (route) => route.abort());
+  await signIn(page, `e-${Date.now()}@example.test`);
+  await page.unroute('**/api/sync');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForTimeout(800);
+  const { changes } = await (await page.context().request.post(`${BASE}/api/sync`, { headers: { origin: BASE }, data: { since: '', changes: [] } })).json();
+  assert.deepEqual(changes.map(c => c.name), ['Eli Example']);
+});
+
 await check('an account with more people than this browser can hold (50) goes over whole', async () => {
   const changes = Array.from({ length: 60 }, (_, i) => ({
     id: `many-${i}`, name: `Many ${i}`, birthDate: '1980-05-06', birthTime: '08:00', updatedAt: new Date().toISOString()

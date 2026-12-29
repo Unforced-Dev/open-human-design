@@ -274,7 +274,7 @@ async function setupSync() {
     if (!popover.contains(e.target) && e.target !== button) popover.classList.add('hidden');
   });
 
-  syncSignedIn = Boolean(user);
+  syncSignedIn = user !== null; // couldn't find out: the dialog asks the account itself
   if (user) {
     // The AI-access checkbox only means something once an account exists
     document.getElementById('ai-access-wrap')?.classList.remove('hidden');
