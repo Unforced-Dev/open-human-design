@@ -12,7 +12,8 @@
     "e2e:layout": "node tests/layout.mjs",
     "e2e:detail": "node tests/detail.mjs",
     "e2e": "node tests/e2e.mjs",
-    "e2e:start": "node tests/starthere.mjs"
+    "e2e:start": "node tests/starthere.mjs",
+    "e2e:retire": "node tests/retire-e2e.mjs"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^0.7.2",

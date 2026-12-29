@@ -9,7 +9,8 @@
 import { computeChart, sensitivityCheck } from './lib/chartdata.js';
 import { esc } from './lib/format.js';
 import { listPeople, getPerson, savePerson, deletePerson, birthFromPerson, getLastPersonId, setLastPersonId, enableSync, setAiAccess, getAiAccess, setSharedGuest } from './lib/people.js';
-import { syncAvailable, getSessionUser, requestMagicLink, signOut, startSync } from './lib/sync.js';
+import { syncAvailable, getSessionUser, requestMagicLink, signOut, startSync, syncNow } from './lib/sync.js';
+import { setupRetireBanner } from './lib/retire.js';
 import { paramsToBirth, birthToParams, shareUrl } from './lib/share.js';
 import { setupEntryView } from './views/entry.js';
 import { renderChartView, setupPanelTabs, rerenderBodygraph } from './views/chart.js';
@@ -25,8 +26,10 @@ import { nameToSave } from './lib/starthere.js';
 // ==========================================
 let currentData = null; // { birth, chart, geneKeys, sensitivity }
 let pendingCompare = false; // a connection invite is waiting for the visitor's own chart
+let syncSignedIn = false;
 let entryApi = null;
 let timelineView = null;
+let retireApi = null;
 
 // ==========================================
 // Theme
@@ -272,13 +275,16 @@ async function setupSync() {
   });
 
   if (user) {
+    syncSignedIn = true;
     // The AI-access checkbox only means something once an account exists
     document.getElementById('ai-access-wrap')?.classList.remove('hidden');
     enableSync();
+    retireApi?.refresh(); // opened from ?export=1 before we knew
     startSync({
       onRemoteChange: () => {
         renderPeopleSwitcher();
         entryApi?.renderQuickPick();
+        retireApi?.refresh();
       }
     });
     button.textContent = '✓ Synced';
@@ -353,6 +359,15 @@ function init() {
   setupPeopleSwitcher();
 
   document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+  retireApi = setupRetireBanner({
+    syncAvailable,
+    syncNow,
+    isSignedIn: () => syncSignedIn,
+    openSync: () => {
+      document.getElementById('sync-popover').classList.remove('hidden');
+      document.getElementById('sync-email')?.focus();
+    }
+  });
   setupSync();
 
   entryApi = setupEntryView({

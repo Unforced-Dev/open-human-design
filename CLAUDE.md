@@ -15,6 +15,7 @@ npm run build    # Build for production
 npm run preview  # Preview production build
 npm test         # Unit tests incl. MCP server (node --test; hits Open-Meteo)
 npm run e2e      # Browser smoke test (needs dev server running + Chrome)
+OBC_URL=<local Open Birth Chart> npm run e2e:retire  # banner + bring your people, across both sites
 npx wrangler dev # Worker locally: SPA + /mcp (build first; migrate local D1 once:
                  #   npx wrangler d1 migrations apply open-human-design --local)
 node tests/mcp-connect-e2e.mjs http://localhost:8787 <wrangler.log>  # AI connect flow, SDK + Chrome
@@ -47,6 +48,8 @@ src/
 │   ├── chartdata.js   # computeChart + birth-time sensitivityCheck (±15min diff)
 │   ├── location.js    # re-exports natalengine timezone module (Open-Meteo + Intl IANA history)
 │   ├── people.js      # saved people, backed by natalengine profile storage (interop)
+│   ├── migrate.js    # saved people → Open Birth Chart: its import format, as a file or a #link
+│   ├── retire.js     # the retirement banner's "Bring your people" dialog
 │   ├── share.js       # birth data ↔ URL params (shareable chart links, ?view= deep links)
 │   ├── details.js     # pure panel renderers per scope (chart, pair, team); transit-aware
 │   ├── glossary.js    # original interpretive text used by the panel

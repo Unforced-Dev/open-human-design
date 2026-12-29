@@ -4,6 +4,10 @@
 
 **[→ openhumandesign.com](https://openhumandesign.com)**
 
+> This site is being retired. It continues at [openbirthchart.com](https://openbirthchart.com)
+> ([code](https://github.com/Unforced-Dev/open-birth-chart)). "Bring your people" at the top of the site takes
+> your saved people there.
+
 Every other Human Design tool charges for the deep layers. Open HD gives you the complete chart
 for free, calculated precisely, in an interface designed to be calm rather than overwhelming:
 

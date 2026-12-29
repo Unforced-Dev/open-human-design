@@ -1,0 +1,76 @@
+/**
+ * Saved people → Open Birth Chart: the file and the direct link, plus the retirement banner on
+ * server-rendered pages. The importing side is tested in the Open Birth Chart repo; the whole journey
+ * is tests/retire-e2e.mjs with OBC_URL set. All people here are made up.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildExport, buildHandoffUrl, exportFilename } from '../src/lib/migrate.js';
+import { handleSeoPage } from '../worker/seo.js';
+
+const MAYA = {
+  id: 'p-maya', name: 'Maya Example', birthDate: '1988-04-12', birthTime: '09:15', timeUnknown: false,
+  location: { lat: 40.015, lon: -105.2705, timezone: -6, iana: 'America/Denver', name: 'Boulder, Colorado, United States' },
+  cachedData: { type: 'Projector' }
+};
+// Typed with a manual UTC offset and no birth time: stored as 12:00 plus a flag.
+const DEVON = {
+  id: 'p-devon', name: 'Devon Example', birthDate: '1993-11-23', birthTime: '12:00', timeUnknown: true,
+  location: { lat: null, lon: null, timezone: 5.5, iana: null, name: null }
+};
+
+test('the export is the shape Open Birth Chart imports, birth details only', () => {
+  const now = new Date('2026-12-28T18:00:00.000Z');
+  assert.deepEqual(buildExport([MAYA, DEVON], now), {
+    version: 1,
+    source: 'openhumandesign.com',
+    exportedAt: '2026-12-28T18:00:00.000Z',
+    people: [
+      {
+        name: 'Maya Example', date: '1988-04-12', time: { certainty: 'exact', time: '09:15' },
+        place: 'Boulder, Colorado, United States', lat: 40.015, lon: -105.2705, iana: 'America/Denver', utcOffset: -6
+      },
+      {
+        name: 'Devon Example', date: '1993-11-23', time: { certainty: 'unknown' },
+        place: null, lat: null, lon: null, iana: null, utcOffset: 5.5
+      }
+    ]
+  });
+  assert.equal(exportFilename(now), 'open-human-design-people-2026-12-28.json');
+});
+
+test('a damaged saved record is passed on for the import preview to report, never dropped', () => {
+  const { people } = buildExport([MAYA, { id: 'x', name: '', birthDate: 'nonsense' }]);
+  assert.equal(people.length, 2);
+  assert.deepEqual([people[1].name, people[1].date, people[1].time], ['Unnamed', 'nonsense', { certainty: 'unknown' }]);
+});
+
+test('the direct link carries everyone after the #, never in the path or query', () => {
+  const kenji = { ...MAYA, id: 'k', name: '佐藤 & Renée #1 50%' };
+  const url = new URL(buildHandoffUrl([kenji, DEVON]));
+  assert.equal(url.origin + url.pathname + url.search, 'https://openbirthchart.com/people');
+  const { people } = JSON.parse(decodeURIComponent(url.hash.replace('#import=', '')));
+  assert.deepEqual(people, buildExport([kenji, DEVON]).people);
+});
+
+test('no link when there is nobody, or too many to fit', () => {
+  assert.equal(buildHandoffUrl([]), null);
+  assert.ok(buildHandoffUrl(Array(20).fill(MAYA)));
+  assert.equal(buildHandoffUrl(Array(200).fill(MAYA)), null);
+});
+
+test('server-rendered pages carry the banner, and skip copies cached before it', async () => {
+  const keys = [];
+  globalThis.caches = { default: { match: async (r) => { keys.push(r.url); }, put: async () => {} } };
+  try {
+    for (const path of ['/human-design', '/compatibility', '/celebrity', '/type/generator', '/gate/34', '/channel/20-34']) {
+      const res = await handleSeoPage(new Request(`https://openhumandesign.com${path}`));
+      const html = await res.text();
+      assert.match(html, /<aside class="retire-banner"[^]*https:\/\/openbirthchart\.com[^]*href="\/\?export=1"/, path);
+      assert.notEqual(keys.at(-1), `https://openhumandesign.com${path}`, 'the old cache key would serve the old page for a day');
+    }
+  } finally {
+    delete globalThis.caches;
+  }
+});

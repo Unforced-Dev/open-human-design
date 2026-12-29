@@ -51,8 +51,10 @@ const PAGE = (title, body, nonce = '') => new Response(`<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} — Open Human Design</title>
 <style>
-  body{font-family:Inter,system-ui,sans-serif;background:#faf8f5;color:#1a1714;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
-  .card{background:#fff;border:1px solid #e5e0da;border-radius:14px;padding:36px;max-width:400px;width:90%;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+  body{font-family:Inter,system-ui,sans-serif;background:#faf8f5;color:#1a1714;display:flex;flex-direction:column;min-height:100vh;align-items:center;margin:0}
+  .retire{align-self:stretch;background:#f5e6d0;border-bottom:1px solid #c47a2a;padding:8px 16px;font-size:14px;line-height:1.4;text-align:center}
+  .retire a{color:#7a4b12;font-weight:600}
+  .card{margin:auto;box-sizing:border-box;background:#fff;border:1px solid #e5e0da;border-radius:14px;padding:36px;max-width:472px;width:90%;box-shadow:0 8px 24px rgba(0,0,0,.08)}
   h1{font-size:20px;font-weight:600;margin:0 0 6px} p{color:#6b6560;font-size:14px;line-height:1.55}
   input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #e5e0da;border-radius:8px;font-size:14px;margin:10px 0}
   button{width:100%;padding:11px;background:#c47a2a;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
@@ -64,7 +66,7 @@ const PAGE = (title, body, nonce = '') => new Response(`<!doctype html>
   .host{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;font-weight:600;color:#1a1714;background:#faf8f5;border:1px solid #e5e0da;border-radius:8px;padding:8px 12px;margin:8px 0;word-break:break-all}
   .warn{background:#fdf3e4;border:1px solid #f0d3a8;color:#7a4b12;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5}
   .err{color:#b3261e;font-size:13.5px;display:none}
-</style></head><body><div class="card">${body}</div></body></html>`,
+</style></head><body><aside class="retire" aria-label="This site is being retired">This site is being retired. It continues at <a href="https://openbirthchart.com" target="_blank" rel="noopener">openbirthchart.com</a>.</aside><div class="card">${body}</div></body></html>`,
   { headers: {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',

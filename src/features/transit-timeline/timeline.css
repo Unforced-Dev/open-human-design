@@ -198,7 +198,7 @@
 @media (max-width: 740px) {
   body.timeline-active { height: 100dvh; overflow: hidden; }
   body.timeline-active #app { height: 100dvh; overflow: hidden; }
-  body.timeline-active .header, body.timeline-active .footer { display: none; }
+  body.timeline-active .retire-banner, body.timeline-active .header, body.timeline-active .footer { display: none; }
   body.timeline-active #timeline-view.tl {
     display: flex; flex-direction: column; width: 100%; max-width: none;
     height: 100dvh; min-height: 0; margin: 0;
